@@ -4,7 +4,6 @@ import { Toaster } from "sonner"
 import { Sidebar } from "../components/layout/Sidebar"
 import { Header } from "../components/layout/Header"
 import { CommandPalette } from "../components/search/CommandPalette"
-import "./main-layout.css"
 
 const PAGE_TITLES = {
   "/": "Dashboard",
@@ -12,6 +11,10 @@ const PAGE_TITLES = {
   "/funcionarios": "Funcionários",
   "/calendario": "Calendário",
   "/historico": "Histórico",
+  "/administracao/usuarios": "Gerenciamento de Usuários",
+  "/administracao/senhas": "Redefinições de Senha",
+  "/administracao/auditoria": "Auditoria",
+  "/administracao/configuracoes": "Configuração",
 }
 
 export function MainLayout() {
@@ -32,11 +35,11 @@ export function MainLayout() {
   }, [])
 
   return (
-    <div className="app-shell">
+    <div className="flex h-svh w-full overflow-hidden bg-[var(--color-bg)]">
       <Sidebar />
-      <div className="app-content">
-        <Header title={title} />
-        <main className="app-main">
+      <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+        <Header title={title} onOpenSearch={() => setPaletteOpen(true)} />
+        <main className="flex-1 overflow-y-auto p-6">
           <Outlet />
         </main>
       </div>

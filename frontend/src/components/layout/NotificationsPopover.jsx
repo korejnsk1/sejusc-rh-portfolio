@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Bell } from "lucide-react"
-import "./notifications-popover.css"
+import { ICON_BUTTON } from "../../styles/uiClasses"
 
 const NOTIFICATIONS = [
   { id: 1, title: "Novo funcionário cadastrado", time: "há 12 min", unread: true },
@@ -34,27 +34,42 @@ export function NotificationsPopover() {
   const unreadCount = NOTIFICATIONS.filter((n) => n.unread).length
 
   return (
-    <div className="notifications" ref={containerRef}>
+    <div className="relative" ref={containerRef}>
       <button
         type="button"
-        className="icon-btn notifications-trigger"
+        className={`relative ${ICON_BUTTON}`}
         aria-label="Notificações"
         onClick={() => setOpen((v) => !v)}
       >
         <Bell size={18} />
-        {unreadCount > 0 && <span className="notifications-badge">{unreadCount}</span>}
+        {unreadCount > 0 && (
+          <span className="absolute top-1 right-1 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] leading-none font-bold text-white">
+            {unreadCount}
+          </span>
+        )}
       </button>
 
       {open && (
-        <div className="notifications-panel">
-          <div className="notifications-header">Notificações</div>
-          <div className="notifications-list">
+        <div className="absolute top-[calc(100%+10px)] right-0 z-[150] w-80 overflow-hidden rounded-xl border border-[var(--color-border-light)] bg-[var(--color-surface)] shadow-[0_20px_48px_rgba(2,32,71,0.25)]">
+          <div className="border-b border-[var(--color-border-light)] px-4 py-3.5 font-heading text-sm font-bold text-[var(--color-text-h)]">
+            Notificações
+          </div>
+          <div className="max-h-80 overflow-y-auto">
             {NOTIFICATIONS.map((notification) => (
-              <div key={notification.id} className={`notifications-item${notification.unread ? " unread" : ""}`}>
-                <span className="notifications-dot" />
-                <div className="notifications-item-text">
-                  <span className="notifications-item-title">{notification.title}</span>
-                  <span className="notifications-item-time">{notification.time}</span>
+              <div
+                key={notification.id}
+                className={`flex items-start gap-2.5 border-b border-[var(--color-border-light)] px-4 py-3 last:border-b-0 ${
+                  notification.unread ? "bg-sky-800/5" : ""
+                }`}
+              >
+                <span
+                  className={`mt-[5px] h-[7px] w-[7px] flex-shrink-0 rounded-full ${
+                    notification.unread ? "bg-sky-700" : "bg-transparent"
+                  }`}
+                />
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-[13px] font-semibold text-[var(--color-text-h)]">{notification.title}</span>
+                  <span className="text-xs text-[var(--color-text-muted)]">{notification.time}</span>
                 </div>
               </div>
             ))}

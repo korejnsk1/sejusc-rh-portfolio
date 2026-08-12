@@ -1,0 +1,18 @@
+export const seedHolidays = {
+  "2026-01-01": { description: "Confraternização Universal", type: "feriado", createdBy: "Sistema" },
+  "2026-01-20": { description: "São Sebastião (Rio de Janeiro)", type: "feriado", createdBy: "Sistema" },
+  "2026-02-16": { description: "Carnaval", type: "facultativo", createdBy: "Sistema" },
+  "2026-02-17": { description: "Carnaval", type: "facultativo", createdBy: "Sistema" },
+  "2026-04-03": { description: "Sexta-feira Santa", type: "feriado", createdBy: "Sistema" },
+  "2026-04-21": { description: "Tiradentes", type: "feriado", createdBy: "Sistema" },
+  "2026-04-23": { description: "São Jorge", type: "feriado", createdBy: "Sistema" },
+  "2026-05-01": { description: "Dia do Trabalho", type: "feriado", createdBy: "Sistema" },
+  "2026-06-04": { description: "Corpus Christi", type: "facultativo", createdBy: "Sistema" },
+  "2026-09-07": { description: "Independência do Brasil", type: "feriado", createdBy: "Sistema" },
+  "2026-10-12": { description: "Nossa Senhora Aparecida", type: "feriado", createdBy: "Sistema" },
+  "2026-10-28": { description: "Dia do Servidor Público", type: "facultativo", createdBy: "Sistema" },
+  "2026-11-02": { description: "Finados", type: "feriado", createdBy: "Sistema" },
+  "2026-11-15": { description: "Proclamação da República", type: "feriado", createdBy: "Sistema" },
+  "2026-11-20": { description: "Consciência Negra", type: "feriado", createdBy: "Sistema" },
+  "2026-12-25": { description: "Natal", type: "feriado", createdBy: "Sistema" },
+}

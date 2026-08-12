@@ -21,11 +21,21 @@ export function EmployeesProvider({ children }) {
   }, [employees])
 
   const addEmployee = useCallback((data) => {
-    setEmployees((prev) => [...prev, { id: Date.now(), ...data }])
+    setEmployees((prev) => [...prev, { id: Date.now(), active: true, ...data }])
+  }, [])
+
+  const updateEmployee = useCallback((id, data) => {
+    setEmployees((prev) => prev.map((employee) => (employee.id === id ? { ...employee, ...data } : employee)))
+  }, [])
+
+  const toggleEmployeeActive = useCallback((id) => {
+    setEmployees((prev) =>
+      prev.map((employee) => (employee.id === id ? { ...employee, active: !(employee.active ?? true) } : employee))
+    )
   }, [])
 
   return (
-    <EmployeesContext.Provider value={{ employees, addEmployee }}>
+    <EmployeesContext.Provider value={{ employees, addEmployee, updateEmployee, toggleEmployeeActive }}>
       {children}
     </EmployeesContext.Provider>
   )
