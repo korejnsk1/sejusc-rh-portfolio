@@ -1,0 +1,144 @@
+// Package config carrega e valida a configuração da aplicação a partir de
+// variáveis de ambiente (arquivo .env em desenvolvimento, env vars reais em
+// produção/Docker).
+package config
+
+import (
+	"encoding/base64"
+	"fmt"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/joho/godotenv"
+)
+
+// Config agrega toda configuração necessária para subir a aplicação.
+type Config struct {
+	AppEnv string
+	Port   string
+
+	DBHost            string
+	DBPort            string
+	DBUser            string
+	DBPassword        string
+	DBName            string
+	DBMaxOpenConns    int
+	DBMaxIdleConns    int
+	DBConnMaxLifetime time.Duration
+
+	// JWTSecret assina os tokens de acesso emitidos no login.
+	JWTSecret     []byte
+	JWTAccessTTL  time.Duration
+	JWTRefreshTTL time.Duration
+
+	// FieldEncryptionKey é a chave AES-256 (32 bytes) usada para
+	// criptografar campos sensíveis (CPF, RG, dados bancários, etc.)
+	// antes de persistir no banco. Veja internal/crypto.
+	FieldEncryptionKey []byte
+
+	// BlindIndexKey é a chave HMAC usada para gerar índices cegos
+	// (hash determinístico) que permitem buscar/garantir unicidade de
+	// campos criptografados (ex.: localizar um funcionário pelo CPF)
+	// sem expor o valor em texto claro no banco.
+	BlindIndexKey []byte
+
+	CORSAllowedOrigins []string
+}
+
+// Load lê o .env (se existir) e as variáveis de ambiente, retornando uma
+// Config validada. Falha alto (erro) se segredos obrigatórios estiverem
+// ausentes ou com tamanho inválido — preferimos não subir a aplicação a
+// subir com criptografia mal configurada.
+func Load() (*Config, error) {
+	_ = godotenv.Load() // ignora erro: em produção as env vars já existem
+
+	cfg := &Config{
+		AppEnv: getEnv("APP_ENV", "development"),
+		Port:   getEnv("APP_PORT", "8001"),
+
+		DBHost:     getEnv("DB_HOST", "db"),
+		DBPort:     getEnv("DB_PORT", "3306"),
+		DBUser:     getEnv("DB_USER", "sejuscrh"),
+		DBPassword: getEnv("DB_PASSWORD", ""),
+		DBName:     getEnv("DB_NAME", "sejuscrh_v4"),
+
+		DBMaxOpenConns:    getEnvInt("DB_MAX_OPEN_CONNS", 25),
+		DBMaxIdleConns:    getEnvInt("DB_MAX_IDLE_CONNS", 10),
+		DBConnMaxLifetime: getEnvDuration("DB_CONN_MAX_LIFETIME", 5*time.Minute),
+
+		JWTAccessTTL:  getEnvDuration("JWT_ACCESS_TTL", 15*time.Minute),
+		JWTRefreshTTL: getEnvDuration("JWT_REFRESH_TTL", 7*24*time.Hour),
+	}
+
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if len(jwtSecret) < 32 {
+		return nil, fmt.Errorf("JWT_SECRET ausente ou muito curto (mínimo 32 caracteres); gere um com scripts/gen-secrets.sh")
+	}
+	cfg.JWTSecret = []byte(jwtSecret)
+
+	fieldKey, err := decodeKey("FIELD_ENCRYPTION_KEY", 32)
+	if err != nil {
+		return nil, err
+	}
+	cfg.FieldEncryptionKey = fieldKey
+
+	blindKey, err := decodeKey("BLIND_INDEX_KEY", 32)
+	if err != nil {
+		return nil, err
+	}
+	cfg.BlindIndexKey = blindKey
+
+	cfg.CORSAllowedOrigins = []string{getEnv("CORS_ALLOWED_ORIGIN", "http://localhost:5173")}
+
+	return cfg, nil
+}
+
+// MySQLDSN monta a connection string do driver go-sql-driver/mysql.
+// parseTime=true permite escanear colunas DATE/DATETIME direto em time.Time.
+func (c *Config) MySQLDSN() string {
+	return fmt.Sprintf(
+		"%s:%s@tcp(%s:%s)/%s?parseTime=true&charset=utf8mb4&collation=utf8mb4_unicode_ci&loc=Local",
+		c.DBUser, c.DBPassword, c.DBHost, c.DBPort, c.DBName,
+	)
+}
+
+func decodeKey(envVar string, expectedLen int) ([]byte, error) {
+	raw := os.Getenv(envVar)
+	if raw == "" {
+		return nil, fmt.Errorf("%s ausente; gere uma chave com scripts/gen-secrets.sh", envVar)
+	}
+	key, err := base64.StdEncoding.DecodeString(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s inválida: deve ser base64 (%w)", envVar, err)
+	}
+	if len(key) != expectedLen {
+		return nil, fmt.Errorf("%s deve ter %d bytes após decodificar de base64, tem %d", envVar, expectedLen, len(key))
+	}
+	return key, nil
+}
+
+func getEnv(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func getEnvInt(key string, fallback int) int {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			return n
+		}
+	}
+	return fallback
+}
+
+func getEnvDuration(key string, fallback time.Duration) time.Duration {
+	if v := os.Getenv(key); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			return d
+		}
+	}
+	return fallback
+}

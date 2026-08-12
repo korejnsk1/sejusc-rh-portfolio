@@ -1,0 +1,22 @@
+# Segredos — nunca commitar
+.env
+.env.local
+*.pem
+*.key
+
+# Go
+backend/bin/
+backend/tmp/
+backend/*.exe
+backend/go.sum.bak
+
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Editores / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
