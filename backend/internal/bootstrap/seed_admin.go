@@ -11,6 +11,7 @@ import (
 
 	"sejuscrh-v4/backend/internal/models"
 	"sejuscrh-v4/backend/internal/repository"
+	"sejuscrh-v4/backend/internal/validate"
 )
 
 // SeedInitialAdmin cria o primeiro usuário administrador se, e somente se,
@@ -31,8 +32,15 @@ func SeedInitialAdmin(ctx context.Context, repo *repository.UsuarioRepository) e
 	matricula := os.Getenv("SEED_ADMIN_MATRICULA")
 	senha := os.Getenv("SEED_ADMIN_PASSWORD")
 	nome := os.Getenv("SEED_ADMIN_NOME")
-	if matricula == "" || senha == "" || nome == "" {
+	cpf := os.Getenv("SEED_ADMIN_CPF")
+	if matricula == "" || senha == "" || nome == "" || cpf == "" {
 		return nil // sem dados de seed; deixa o banco sem usuários (setup manual)
+	}
+	// CPF é a credencial de login (ver AuthHandler.Login) — sem um CPF
+	// válido, o admin semeado ficaria criado mas ninguém conseguiria
+	// entrar com ele. Falha alto em vez de criar uma conta inacessível.
+	if !validate.CPF(cpf) {
+		return fmt.Errorf("bootstrap: SEED_ADMIN_CPF inválido — corrija o .env antes de subir o backend")
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(senha), bcrypt.DefaultCost)
@@ -45,7 +53,7 @@ func SeedInitialAdmin(ctx context.Context, repo *repository.UsuarioRepository) e
 		Matricula:      matricula,
 		PasswordHash:   string(hash),
 		Role:           models.RoleAdmin,
-		CPF:            os.Getenv("SEED_ADMIN_CPF"), // opcional
+		CPF:            cpf,
 		PrimeiroAcesso: true,
 	}
 	if _, err := repo.Create(ctx, admin); err != nil {

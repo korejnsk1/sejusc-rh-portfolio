@@ -1,0 +1,331 @@
+# API — SEJUSC RH V4
+
+Referência de todas as rotas do backend, pra conectar o frontend sem
+precisar ler o código Go. Base URL:
+
+- Em container (nginx proxeando `/api`): `http://localhost:8081/api`
+- Rodando `npm run dev` fora do container: `http://localhost:8081/api` também
+  (o `api.js` já aponta pra lá por padrão — CORS libera `:5173` explicitamente,
+  ver `backend/internal/config/config.go`)
+
+## Envelope de resposta
+
+Toda resposta é `{"data": ...}` (sucesso) ou `{"error": "mensagem"}` (erro).
+**Não é o corpo puro** — sempre acesse `.data`/`.error`, nunca o JSON raiz
+direto. O `api.js` atual do frontend faz `return res.json()` sem desembrulhar
+— vai precisar ajustar pra `const { data, error } = await res.json()` (ou
+similar) antes de consumir a API de verdade.
+
+```json
+// sucesso
+{ "data": { "id": 42 } }
+
+// erro
+{ "error": "CPF inválido" }
+```
+
+Status HTTP usados: `200` OK, `201` Created, `400` corpo/validação inválida,
+`401` não autenticado, `403` autenticado mas sem permissão, `404` não
+encontrado, `409` conflito (duplicado, ex.: CPF já cadastrado), `500` erro
+interno (logado no backend com `request_id`, mensagem genérica pro cliente).
+
+## Autenticação
+
+JWT em `Authorization: Bearer <access_token>`. Access token dura 15min
+(`JWT_ACCESS_TTL`), refresh token 7 dias (`JWT_REFRESH_TTL`).
+
+**Login é por CPF, não por matrícula** — bate com a tela
+`frontend/src/pages/Login.jsx`, que só coleta CPF. Aceita com ou sem
+pontuação (`"123.456.789-00"` ou `"12345678900"`).
+
+### `POST /api/auth/login` — público
+
+```json
+// request
+{ "cpf": "123.456.789-00", "senha": "..." }
+
+// response 200
+{ "data": { "access_token": "...", "refresh_token": "...", "expires_in": 900 } }
+```
+`401` se CPF/senha errados (mensagem genérica, não revela se o CPF existe),
+`403` se a conta está desativada (`ativo=false`).
+
+### `POST /api/auth/refresh` — público (valida o refresh token, não usa header)
+
+Troca um refresh token válido por um par novo (rotação — o antigo não é
+reaproveitado). Papel e status da conta são relidos do banco a cada troca:
+se o admin mudou o papel do usuário ou desativou a conta, isso já vale
+nesse refresh, sem esperar o access token antigo expirar.
+
+```json
+// request
+{ "refresh_token": "..." }
+
+// response 200 — mesmo shape do login
+{ "data": { "access_token": "...", "refresh_token": "...", "expires_in": 900 } }
+```
+
+### `GET /api/auth/me` — autenticado
+
+Retorna a conta do usuário logado (útil pra hidratar sessão após reload).
+
+```json
+{ "data": {
+  "id": 1, "nome": "Administrador", "matricula": "admin", "role": "admin",
+  "cpf": "111.444.777-35", "primeiro_acesso": true, "termo_aceito": false,
+  "ativo": true, "created_at": "2026-08-12T17:40:17Z", "updated_at": "..."
+} }
+```
+
+⚠️ `primeiro_acesso: true` significa que o usuário precisa trocar a senha
+(`PUT /api/auth/senha`) antes de usar o resto do sistema — **o backend não
+bloqueia isso ainda**, é o frontend que precisa checar esse campo depois do
+login/`/me` e redirecionar pra tela de troca de senha antes de liberar
+qualquer outra tela.
+
+### `PUT /api/auth/senha` — autenticado
+
+Troca a própria senha. Exige a senha atual (mesmo no primeiro acesso — a
+senha inicial foi comunicada pelo admin fora do sistema).
+
+```json
+// request
+{ "senha_atual": "...", "senha_nova": "..." }   // senha_nova: 8–72 caracteres
+
+// response 200
+{ "data": { "status": "senha atualizada" } }
+```
+`401` se `senha_atual` estiver errada.
+
+## Papéis (RBAC)
+
+| Papel | Lê tudo | Cria/edita/desliga (funcionários, estagiários, sub-recursos) | Gerencia usuários |
+|---|:---:|:---:|:---:|
+| `admin` | ✅ | ✅ | ✅ |
+| `rh` | ✅ | ✅ | ❌ |
+| `secretaria` | ✅ | ❌ (403 em qualquer POST/PUT/DELETE) | ❌ |
+
+## Funcionários
+
+Modelo `Funcionario` (campos podem vir `null`/ausentes quando não
+preenchidos — não confundir com obrigatório):
+
+```jsonc
+{
+  "id": 1, "nome": "Joana Servidora", "matricula": "1234", "vinculo": "efetivo",
+  "cargo": "Analista", "funcao": null, "secretaria_lotacao": "GTI",
+  "status": "ativo", // ativo | ferias | afastado | desligado
+  "horario_entrada": "08:00:00", "horario_saida": "14:00:00", "carga_horaria": "30h semanais",
+  "cpf": "111.444.777-35", "rg": "...", "orgao_emissor": "...", "pis": "...",
+  "titulo_eleitor": "...", "endereco": "...", "telefone": "...",
+  "contato_emergencia": "...", "nome_pai": "...", "nome_mae": "...",
+  "vencimento_salario": "...", // string, não number — é dado sensível criptografado
+  "data_nascimento": "1990-03-20", // "AAAA-MM-DD", nunca RFC3339
+  "sexo": "...", "estado_civil": "...", "data_admissao": "2020-01-05",
+  "cadastrado_por": null,
+  "created_at": "2026-08-12T...Z", "updated_at": "2026-08-12T...Z"
+}
+```
+
+**Datas são sempre `"AAAA-MM-DD"`** (`data_nascimento`, `data_admissao`,
+e as dos sub-recursos abaixo) — não RFC3339. Um `<input type="date">`
+manda exatamente esse formato, sem conversão nenhuma necessária.
+
+| Rota | Papel mínimo | Descrição |
+|---|---|---|
+| `GET /api/funcionarios` | qualquer autenticado | lista, ver filtros abaixo |
+| `GET /api/funcionarios/{id}` | qualquer autenticado | um registro |
+| `POST /api/funcionarios` | admin/rh | cria — `{"id": N}` |
+| `PUT /api/funcionarios/{id}` | admin/rh | **substituição completa** — manda o objeto inteiro, não um patch. `status` é obrigatório no corpo |
+| `DELETE /api/funcionarios/{id}` | admin/rh | desliga (soft delete — não apaga, `status` vira `desligado`) |
+| `POST /api/funcionarios/{id}/restaurar` | admin/rh | reverte o desligamento |
+
+Filtros de `GET /api/funcionarios` (querystring, todos opcionais):
+`nome` (busca parcial), `cargo`, `secretaria_lotacao`, `status`, `vinculo`
+(exatos), `incluir_desligados=true` (por padrão desligados ficam de fora),
+`limit` (padrão 50, máx 200), `offset`.
+
+```json
+// GET /api/funcionarios?cargo=Analista&limit=20 → 200
+{ "data": { "items": [ /* Funcionario[] */ ], "total": 37 } }
+```
+
+### Sub-recursos de um funcionário
+
+Mesma política de acesso do funcionário pai (leitura livre, escrita
+admin/rh). `DataNascimento`/`DataTransferencia` também em `"AAAA-MM-DD"`.
+
+| Rota | Descrição |
+|---|---|
+| `GET /api/funcionarios/{id}/beneficiarios` | lista dependentes |
+| `POST /api/funcionarios/{id}/beneficiarios` | `{"nome": "...", "parentesco": "...", "data_nascimento": "..."}` → `{"id": N}` |
+| `DELETE /api/funcionarios/{id}/beneficiarios/{beneficiarioID}` | remove |
+| `GET /api/funcionarios/{id}/ferias` | lista períodos de férias |
+| `POST /api/funcionarios/{id}/ferias` | `{"periodo_aquisicao": "2025-2026", "periodo_utilizacao": "jan/2027"}` → `{"id": N}` |
+| `DELETE /api/funcionarios/{id}/ferias/{feriasID}` | remove |
+| `GET /api/funcionarios/{id}/transferencias` | lista histórico de lotação |
+| `POST /api/funcionarios/{id}/transferencias` | `{"data_transferencia": "...", "de_lotacao": "...", "para_lotacao": "..."}` → `{"id": N}` |
+| `DELETE /api/funcionarios/{id}/transferencias/{transferenciaID}` | remove |
+
+`404` se `{id}` do funcionário não existir (ou estiver desligado) ao criar
+um sub-recurso.
+
+## Estagiários
+
+Mesmíssimo padrão de Funcionários — rotas, filtros, formato de resposta e
+regra de acesso idênticos, só trocando `/funcionarios` por `/estagiarios`.
+
+```jsonc
+{
+  "id": 1, "nome": "Carlos Estagiario", "cargo": null,
+  "secretaria_lotacao": "GTI", "curso": "Ciência da Computação",
+  "periodo_ano": null, "turno_modalidade": null, "status": "ativo",
+  "ra": "20231234", "cpf": "111.444.777-35",
+  "nome_emergencia": "Maria Mae", "parentesco_emergencia": null,
+  "contato_emergencia": "(92)99999-0000",
+  "banco": "Bradesco", "agencia": "1234", "conta_corrente": "56789-0",
+  "valor_bolsa": "1200.00", "auxilio_transporte": null,
+  "etnia_raca": null, "tipo_sanguineo": null, "estado_civil": null,
+  "pcd": false, "tipo_deficiencia": null, "laudo_medico": false,
+  "data_inicio_curso": null, "data_fim_curso": null,
+  "inicio_contrato": null, "final_contrato": null,
+  "data_inicio_estagio": "2026-02-01", "data_fim_estagio": "2027-02-01",
+  "cadastrado_por": null, "created_at": "...", "updated_at": "..."
+}
+```
+
+| Rota | Papel mínimo |
+|---|---|
+| `GET /api/estagiarios` (`?nome=`, `?curso=`, `?secretaria_lotacao=`, `?status=`, `?incluir_desligados=`, `?limit=`, `?offset=`) | qualquer autenticado |
+| `GET /api/estagiarios/{id}` | qualquer autenticado |
+| `POST /api/estagiarios` | admin/rh |
+| `PUT /api/estagiarios/{id}` (substituição completa, `status` obrigatório) | admin/rh |
+| `DELETE /api/estagiarios/{id}` (soft delete) | admin/rh |
+| `POST /api/estagiarios/{id}/restaurar` | admin/rh |
+
+## Feriados
+
+Usados pelo calendário e, por baixo dos panos, pelo cálculo de dias úteis
+da folha de frequência.
+
+```json
+// Feriado
+{ "id": 1, "estado": "AM", "data": "2026-08-15", "descricao": "Feriado Teste", "ponto_facultativo": false }
+```
+
+| Rota | Papel mínimo |
+|---|---|
+| `GET /api/feriados` (opcional `?ano=2026`) | qualquer autenticado |
+| `POST /api/feriados` — `{"estado", "data", "descricao"?, "ponto_facultativo"?}` | admin/rh |
+| `DELETE /api/feriados/{id}` | admin/rh |
+
+`409` se já existir feriado pro mesmo estado+data.
+
+## Frequência
+
+A funcionalidade central do sistema (era literalmente chamado
+"sistema_frequenciarh" no V3): folha de frequência individual em PDF e
+lotes por setor em ZIP. **Gerar é admin/rh; baixar (já gerado) é qualquer
+papel autenticado** — mesmo padrão de leitura-livre/escrita-restrita do
+resto da API.
+
+O PDF replica o documento oficial da SEJUSC (timbrado do órgão, grade Matutino/Vespertino com Entrada/Assinatura/Saída/
+Assinatura x2 por dia, mês calendário completo por página). Dias são
+classificados como útil, sábado, domingo, feriado ou ponto facultativo —
+feriados nacionais/estaduais (AM) são calculados automaticamente
+(`internal/frequencia/feriados_nacionais.go`) e mesclados com os
+municipais cadastrados em `/api/feriados`.
+
+⚠️ O PDF **nunca** contém CPF — só nome, matrícula, cargo, função,
+lotação e horário. O arquivo fica em disco (volume `arquivos_data`), fora
+do banco criptografado, então decidimos não colocar nele nenhum dado que
+exigiria a mesma proteção que tem no MySQL.
+
+**Limitação conhecida:** férias não são marcadas automaticamente na folha
+ainda (precisaria de datas exatas de início/fim, que o schema atual não
+guarda — `funcionario_ferias` é texto livre); frequência de estagiários
+(período 21-a-20, diferente do mês calendário de funcionários) também
+ainda não foi implementada.
+
+| Rota | Papel mínimo | Descrição |
+|---|---|---|
+| `POST /api/funcionarios/{id}/frequencia/gerar?ano=&mes=` | admin/rh | gera (ou regenera, sobrescrevendo) a folha daquele mês → `{"id", "caminho"}` |
+| `GET /api/funcionarios/{id}/frequencia?ano=&mes=` | qualquer autenticado | baixa o PDF (`application/pdf`); `404` se ainda não foi gerado |
+| `POST /api/frequencia/zip?ano=&mes=&secretaria_lotacao=` | admin/rh | gera a folha de cada funcionário ativo da lotação (reaproveitando as que já existem) e empacota num `.zip` → `{"id", "caminho", "total_funcionarios"}` |
+| `GET /api/frequencia/zip` (`?mes=`, `?ano=`, `?secretaria_lotacao=`, `?limit=`, `?offset=`) | qualquer autenticado | lista os lotes já gerados |
+| `GET /api/frequencia/zip/{id}` | qualquer autenticado | baixa o `.zip` (`application/zip`) |
+
+`ano`/`mes` são opcionais em todas as rotas de frequência — padrão é o
+mês/ano atuais do servidor.
+
+## Gestão de usuários (só `admin`)
+
+```jsonc
+// Usuario
+{
+  "id": 2, "nome": "Fulano RH", "matricula": "rh1", "role": "rh",
+  "cargo": null, "cpf": "111.444.777-35", "primeiro_acesso": true,
+  "termo_aceito": false, "ativo": true,
+  "created_at": "...", "updated_at": "..."
+}
+```
+
+| Rota | Descrição |
+|---|---|
+| `GET /api/usuarios` (`?role=admin\|rh\|secretaria`, `?ativo=true\|false`) | lista todas as contas |
+| `POST /api/usuarios` | cria conta — ver corpo abaixo |
+| `PUT /api/usuarios/{id}` | `{"role": "...", "ativo": true}` — troca papel/status |
+| `POST /api/usuarios/{id}/resetar-senha` | `{"senha_temporaria": "..."}` — força troca no próximo login |
+
+```json
+// POST /api/usuarios
+{
+  "nome": "Fulano RH", "matricula": "rh1", "senha": "senhaTemporaria123",
+  "role": "rh", "cargo": "Analista de RH", "cpf": "111.444.777-35"
+}
+// → 201 { "data": { "id": 3 } }
+```
+`cpf` é **obrigatório** (é a credencial de login) e validado (dígito
+verificador). `senha` é a senha temporária inicial: 8–72 caracteres,
+`primeiro_acesso` nasce `true`.
+
+Duas travas em `PUT /api/usuarios/{id}`: o próprio admin não consegue
+alterar a própria conta por essa rota (`400` — evita se rebaixar/desativar
+sem querer), e o último admin ativo do sistema não pode ser
+rebaixado/desativado (`409`).
+
+## Auditoria (só `admin`)
+
+Toda criação/edição/exclusão/restauração de funcionário, estagiário,
+sub-recurso ou usuário, e todo login (sucesso ou falha), gera uma linha
+aqui automaticamente — não precisa chamar nada explicitamente.
+
+`GET /api/audit-logs` — filtros opcionais: `?usuario_id=`, `?entidade=`
+(`funcionario`, `estagiario`, `usuario`, `beneficiario`, `ferias`,
+`transferencia`, `sessao`), `?entidade_id=`, `?acao=` (`criar`,
+`atualizar`, `excluir`, `restaurar`, `login`, `login_falhou`,
+`trocar_senha`, `resetar_senha`, `trocar_papel`), `?de=AAAA-MM-DD`,
+`?ate=AAAA-MM-DD`, `?limit=`, `?offset=`.
+
+```json
+{ "data": { "items": [ {
+  "id": 5, "usuario_id": 1, "usuario_nome": "Administrador",
+  "acao": "excluir", "entidade": "funcionario", "entidade_id": 1,
+  "mensagem": "funcionário desligado",
+  "ip_address": "172.20.0.1", "user_agent": "curl/8.12.1",
+  "created_at": "2026-08-12T17:59:27Z"
+} ], "total": 11 } }
+```
+
+⚠️ Por design, `mensagem`/`dados_novos` **nunca** contêm CPF, RG, dados
+bancários, salário ou qualquer outro campo criptografado de
+funcionário/estagiário/usuário — só um resumo com nome + cargo/curso (ver
+`internal/audit/audit.go`). Para beneficiário/férias/transferência
+(entidades sem campo sensível), `dados_novos` vem com o registro completo.
+
+## `GET /api/health` — público
+
+```json
+{ "data": { "status": "ok" } }
+```
+Usado pelo healthcheck do container — `503` se o MySQL estiver fora do ar.

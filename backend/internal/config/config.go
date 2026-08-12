@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -44,6 +45,12 @@ type Config struct {
 	BlindIndexKey []byte
 
 	CORSAllowedOrigins []string
+
+	// ArquivosDir é onde folhas de frequência (PDF) e lotes (ZIP) são
+	// gravados em disco — precisa ser um volume persistente (ver
+	// docker-compose.yml, serviço `backend`), senão os arquivos somem
+	// toda vez que o container é recriado.
+	ArquivosDir string
 }
 
 // Load lê o .env (se existir) e as variáveis de ambiente, retornando uma
@@ -69,6 +76,8 @@ func Load() (*Config, error) {
 
 		JWTAccessTTL:  getEnvDuration("JWT_ACCESS_TTL", 15*time.Minute),
 		JWTRefreshTTL: getEnvDuration("JWT_REFRESH_TTL", 7*24*time.Hour),
+
+		ArquivosDir: getEnv("ARQUIVOS_DIR", "/data/arquivos"),
 	}
 
 	jwtSecret := os.Getenv("JWT_SECRET")
@@ -89,7 +98,15 @@ func Load() (*Config, error) {
 	}
 	cfg.BlindIndexKey = blindKey
 
-	cfg.CORSAllowedOrigins = []string{getEnv("CORS_ALLOWED_ORIGIN", "http://localhost:5173")}
+	cfg.CORSAllowedOrigins = getEnvList("CORS_ALLOWED_ORIGINS",
+		// Padrão cobre os dois jeitos de rodar o frontend em dev: o build
+		// containerizado (nginx, atrás de FRONTEND_PORT) e `npm run dev`
+		// direto (Vite, porta 5173) — sem os dois aqui, quem estiver
+		// rodando `npm run dev` toma bloqueio de CORS do navegador ao
+		// chamar a API, já que api.js fala direto com o backend (não
+		// passa pelo proxy do nginx nesse modo).
+		[]string{"http://localhost:8081", "http://localhost:5173"},
+	)
 
 	return cfg, nil
 }
@@ -132,6 +149,27 @@ func getEnvInt(key string, fallback int) int {
 		}
 	}
 	return fallback
+}
+
+// getEnvList lê uma lista separada por vírgulas (ex.:
+// "http://localhost:8081,http://localhost:5173"), removendo espaços em
+// volta de cada item. Fallback é usado só se a env var estiver ausente.
+func getEnvList(key string, fallback []string) []string {
+	raw := os.Getenv(key)
+	if raw == "" {
+		return fallback
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	if len(out) == 0 {
+		return fallback
+	}
+	return out
 }
 
 func getEnvDuration(key string, fallback time.Duration) time.Duration {

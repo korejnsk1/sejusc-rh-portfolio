@@ -17,10 +17,12 @@ import (
 	"syscall"
 	"time"
 
+	"sejuscrh-v4/backend/internal/audit"
 	"sejuscrh-v4/backend/internal/bootstrap"
 	"sejuscrh-v4/backend/internal/config"
 	"sejuscrh-v4/backend/internal/crypto"
 	"sejuscrh-v4/backend/internal/database"
+	"sejuscrh-v4/backend/internal/frequencia"
 	"sejuscrh-v4/backend/internal/handlers"
 	"sejuscrh-v4/backend/internal/repository"
 	"sejuscrh-v4/backend/internal/server"
@@ -62,6 +64,16 @@ func run() error {
 
 	usuarioRepo := repository.NewUsuarioRepository(db, encryptor, cfg.BlindIndexKey)
 	funcionarioRepo := repository.NewFuncionarioRepository(db, encryptor, cfg.BlindIndexKey)
+	estagiarioRepo := repository.NewEstagiarioRepository(db, encryptor, cfg.BlindIndexKey)
+	beneficiarioRepo := repository.NewBeneficiarioRepository(db)
+	feriasRepo := repository.NewFeriasRepository(db)
+	transferenciaRepo := repository.NewTransferenciaRepository(db)
+	auditLogRepo := repository.NewAuditLogRepository(db)
+	auditLogger := audit.NewLogger(auditLogRepo)
+	feriadoRepo := repository.NewFeriadoRepository(db)
+	arquivoPDFRepo := repository.NewArquivoPDFRepository(db)
+	arquivoZipRepo := repository.NewArquivoZipRepository(db)
+	storage := frequencia.NewStorage(cfg.ArquivosDir)
 
 	if err := bootstrap.SeedInitialAdmin(context.Background(), usuarioRepo); err != nil {
 		return err
@@ -70,8 +82,18 @@ func run() error {
 	deps := server.Dependencies{
 		Config:      cfg,
 		Health:      handlers.NewHealthHandler(db),
-		Auth:        handlers.NewAuthHandler(usuarioRepo, cfg.JWTSecret, cfg.JWTAccessTTL, cfg.JWTRefreshTTL),
-		Funcionario: handlers.NewFuncionarioHandler(funcionarioRepo),
+		Auth:        handlers.NewAuthHandler(usuarioRepo, auditLogger, cfg.JWTSecret, cfg.JWTAccessTTL, cfg.JWTRefreshTTL),
+		Usuario:     handlers.NewUsuarioHandler(usuarioRepo, auditLogger),
+		Funcionario: handlers.NewFuncionarioHandler(funcionarioRepo, auditLogger),
+		FuncionarioSub: handlers.NewFuncionarioSubrecursosHandler(
+			funcionarioRepo, beneficiarioRepo, feriasRepo, transferenciaRepo, auditLogger,
+		),
+		Estagiario: handlers.NewEstagiarioHandler(estagiarioRepo, auditLogger),
+		AuditLog:   handlers.NewAuditLogHandler(auditLogRepo),
+		Feriado:    handlers.NewFeriadoHandler(feriadoRepo, auditLogger),
+		Frequencia: handlers.NewFrequenciaHandler(
+			funcionarioRepo, feriadoRepo, arquivoPDFRepo, arquivoZipRepo, storage, auditLogger,
+		),
 	}
 	router := server.NewRouter(deps)
 

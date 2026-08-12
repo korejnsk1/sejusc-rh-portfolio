@@ -29,6 +29,14 @@ RUN apk add --no-cache ca-certificates tzdata && \
 WORKDIR /app
 COPY --from=build /out/api ./api
 
+# Pré-cria o diretório do volume de arquivos gerados (folhas de
+# frequência) com o dono certo — o container roda como usuário não-root
+# (`app`), e um volume nomeado montado num caminho ainda inexistente na
+# imagem herda a dona do path *dentro da imagem* na primeira montagem. Sem
+# isso, o volume nasce dono de root e o processo não-root não consegue
+# escrever nele (ver internal/frequencia/storage.go).
+RUN mkdir -p /data/arquivos && chown -R app:app /data/arquivos
+
 USER app
 EXPOSE 8001
 

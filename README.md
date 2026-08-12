@@ -19,6 +19,12 @@ criptografia de campo para dados sensíveis.
 > `docker-compose.yml`) são desta frente. `frontend/Dockerfile`,
 > `frontend/nginx.conf` e `frontend/.dockerignore` foram adicionados aqui
 > só para containerizar o app dele — sem tocar no código React.
+>
+> **Conectando o frontend na API:** ver [API.md](API.md) — todas as rotas,
+> formato de request/response, papéis e regras de acesso, sem precisar ler
+> Go. O backend já está pronto pra conectar: CORS libera tanto
+> `localhost:8081` (build containerizado) quanto `localhost:5173`
+> (`npm run dev` do Vite rodando fora do container).
 
 ## Estrutura
 
@@ -148,8 +154,11 @@ Três papéis, aplicados em `usuarios.role` e checados em
 3. **Acesse:**
    - Frontend: http://localhost:8081
    - API: http://localhost:8001/api/health (só acessível de `localhost`)
-   - Login inicial: matrícula `admin`, senha em `SEED_ADMIN_PASSWORD` no
-     `.env`.
+   - Login inicial: CPF em `SEED_ADMIN_CPF`, senha em `SEED_ADMIN_PASSWORD`
+     no `.env` — o sistema autentica por **CPF**, não por matrícula (a
+     matrícula continua existindo como identificador interno, mas ninguém
+     digita ela pra entrar; ver `frontend/src/pages/Login.jsx` e
+     `AuthHandler.Login`).
 
 ## Notas de implementação
 

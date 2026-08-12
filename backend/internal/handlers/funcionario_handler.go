@@ -3,43 +3,84 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
+	"sejuscrh-v4/backend/internal/audit"
 	"sejuscrh-v4/backend/internal/models"
 	"sejuscrh-v4/backend/internal/repository"
+	"sejuscrh-v4/backend/internal/validate"
 	"sejuscrh-v4/backend/pkg/response"
 )
 
 type FuncionarioHandler struct {
-	repo *repository.FuncionarioRepository
+	repo  *repository.FuncionarioRepository
+	audit *audit.Logger
 }
 
-func NewFuncionarioHandler(repo *repository.FuncionarioRepository) *FuncionarioHandler {
-	return &FuncionarioHandler{repo: repo}
+func NewFuncionarioHandler(repo *repository.FuncionarioRepository, audit *audit.Logger) *FuncionarioHandler {
+	return &FuncionarioHandler{repo: repo, audit: audit}
 }
 
-// List retorna uma página de funcionários. ?limit e ?offset são opcionais
-// (padrão: 50 / 0).
+// resumoFuncionario monta uma mensagem de auditoria só com dados NÃO
+// sensíveis (nome, cargo, lotação) — nunca CPF/RG/salário/endereço/etc.
+// Ver o comentário no topo de internal/audit/audit.go.
+func resumoFuncionario(f *models.Funcionario) string {
+	cargo := "sem cargo"
+	if f.Cargo != nil && *f.Cargo != "" {
+		cargo = *f.Cargo
+	}
+	return fmt.Sprintf("%s (%s)", f.Nome, cargo)
+}
+
+type listFuncionariosResponse struct {
+	Items []*models.Funcionario `json:"items"`
+	Total int64                 `json:"total"`
+}
+
+// List retorna uma página de funcionários, com filtros e contagem total
+// para o frontend montar paginação de verdade:
+//
+//	?nome=, ?cargo=, ?secretaria_lotacao=, ?status=, ?vinculo=  — filtros
+//	?incluir_desligados=true                                   — inclui soft-deleted
+//	?limit= (padrão 50, máx 200), ?offset= (padrão 0)
 func (h *FuncionarioHandler) List(w http.ResponseWriter, r *http.Request) {
-	limit := parseIntDefault(r.URL.Query().Get("limit"), 50)
-	offset := parseIntDefault(r.URL.Query().Get("offset"), 0)
+	q := r.URL.Query()
+
+	limit := parseIntDefault(q.Get("limit"), 50)
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
+	offset := parseIntDefault(q.Get("offset"), 0)
+	if offset < 0 {
+		offset = 0
+	}
+	incluirDesligados, _ := strconv.ParseBool(q.Get("incluir_desligados"))
 
-	funcionarios, err := h.repo.List(r.Context(), limit, offset)
+	filter := repository.FuncionarioFilter{
+		Nome:              q.Get("nome"),
+		Cargo:             q.Get("cargo"),
+		SecretariaLotacao: q.Get("secretaria_lotacao"),
+		Status:            q.Get("status"),
+		Vinculo:           q.Get("vinculo"),
+		IncluirDesligados: incluirDesligados,
+		Limit:             limit,
+		Offset:            offset,
+	}
+
+	items, total, err := h.repo.List(r.Context(), filter)
 	if err != nil {
-		response.Error(w, http.StatusInternalServerError, "erro ao listar funcionários")
+		response.ServerError(w, r, err, "erro ao listar funcionários")
 		return
 	}
-	response.JSON(w, http.StatusOK, funcionarios)
+	response.JSON(w, http.StatusOK, listFuncionariosResponse{Items: items, Total: total})
 }
 
 func (h *FuncionarioHandler) Get(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	id, err := parseIDParam(r)
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, "id inválido")
 		return
@@ -51,7 +92,7 @@ func (h *FuncionarioHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		response.Error(w, http.StatusInternalServerError, "erro ao buscar funcionário")
+		response.ServerError(w, r, err, "erro ao buscar funcionário")
 		return
 	}
 	response.JSON(w, http.StatusOK, funcionario)
@@ -63,8 +104,8 @@ func (h *FuncionarioHandler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "corpo da requisição inválido")
 		return
 	}
-	if f.Nome == "" {
-		response.Error(w, http.StatusBadRequest, "nome é obrigatório")
+	if msg, ok := validateFuncionario(&f); !ok {
+		response.Error(w, http.StatusBadRequest, msg)
 		return
 	}
 	if f.Status == "" {
@@ -72,11 +113,127 @@ func (h *FuncionarioHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id, err := h.repo.Create(r.Context(), &f)
-	if err != nil {
-		response.Error(w, http.StatusInternalServerError, "erro ao criar funcionário")
+	if errors.Is(err, repository.ErrDuplicate) {
+		response.Error(w, http.StatusConflict, "já existe um funcionário com esse CPF")
 		return
 	}
+	if err != nil {
+		response.ServerError(w, r, err, "erro ao criar funcionário")
+		return
+	}
+	h.audit.Log(r, "criar", "funcionario", &id, resumoFuncionario(&f), nil)
 	response.JSON(w, http.StatusCreated, map[string]int64{"id": id})
+}
+
+// Update sobrescreve o funcionário inteiro — o frontend deve carregar o
+// registro atual (GET), editar em memória e mandar o objeto completo de
+// volta, não um patch parcial.
+func (h *FuncionarioHandler) Update(w http.ResponseWriter, r *http.Request) {
+	id, err := parseIDParam(r)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+
+	var f models.Funcionario
+	if err := json.NewDecoder(r.Body).Decode(&f); err != nil {
+		response.Error(w, http.StatusBadRequest, "corpo da requisição inválido")
+		return
+	}
+	if msg, ok := validateFuncionario(&f); !ok {
+		response.Error(w, http.StatusBadRequest, msg)
+		return
+	}
+	// Update é "substituição completa": ao contrário de Create, não há
+	// status padrão — exigir explicitamente evita que status="" (zero
+	// value do Go quando o campo não vem no JSON) vire uma string vazia
+	// gravada contra a coluna ENUM do banco, o que o MySQL rejeita em modo
+	// estrito e antes vazava como 500 genérico em vez de um 400 claro.
+	if !validFuncionarioStatus(f.Status) {
+		response.Error(w, http.StatusBadRequest, "status inválido: use ativo, ferias, afastado ou desligado")
+		return
+	}
+
+	err = h.repo.Update(r.Context(), id, &f)
+	switch {
+	case errors.Is(err, repository.ErrNotFound):
+		response.Error(w, http.StatusNotFound, "funcionário não encontrado")
+	case errors.Is(err, repository.ErrDuplicate):
+		response.Error(w, http.StatusConflict, "já existe outro funcionário com esse CPF")
+	case err != nil:
+		response.ServerError(w, r, err, "erro ao atualizar funcionário")
+	default:
+		h.audit.Log(r, "atualizar", "funcionario", &id, resumoFuncionario(&f), nil)
+		response.JSON(w, http.StatusOK, map[string]string{"status": "atualizado"})
+	}
+}
+
+// Delete desliga um funcionário (soft delete — ver repository.SoftDelete).
+// Nunca apaga o registro de verdade.
+func (h *FuncionarioHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	id, err := parseIDParam(r)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+
+	if err := h.repo.SoftDelete(r.Context(), id); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "funcionário não encontrado")
+			return
+		}
+		response.ServerError(w, r, err, "erro ao desligar funcionário")
+		return
+	}
+	h.audit.Log(r, "excluir", "funcionario", &id, "funcionário desligado", nil)
+	response.JSON(w, http.StatusOK, map[string]string{"status": "desligado"})
+}
+
+// Restore reverte um desligamento feito por engano.
+func (h *FuncionarioHandler) Restore(w http.ResponseWriter, r *http.Request) {
+	id, err := parseIDParam(r)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+
+	if err := h.repo.Restore(r.Context(), id); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "funcionário desligado não encontrado")
+			return
+		}
+		response.ServerError(w, r, err, "erro ao restaurar funcionário")
+		return
+	}
+	h.audit.Log(r, "restaurar", "funcionario", &id, "funcionário restaurado", nil)
+	response.JSON(w, http.StatusOK, map[string]string{"status": "restaurado"})
+}
+
+// validateFuncionario checa os campos obrigatórios comuns a Create/Update.
+// Retorna (mensagem, false) no primeiro problema encontrado.
+func validateFuncionario(f *models.Funcionario) (string, bool) {
+	if f.Nome == "" {
+		return "nome é obrigatório", false
+	}
+	if f.CPF != "" && !validate.CPF(f.CPF) {
+		return "CPF inválido", false
+	}
+	return "", true
+}
+
+// validFuncionarioStatus espelha o ENUM da coluna `status` em
+// funcionarios — mantenha em sincronia com a migration.
+func validFuncionarioStatus(status string) bool {
+	switch status {
+	case "ativo", "ferias", "afastado", "desligado":
+		return true
+	default:
+		return false
+	}
+}
+
+func parseIDParam(r *http.Request) (int64, error) {
+	return strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 }
 
 func parseIntDefault(raw string, fallback int) int {

@@ -33,6 +33,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    volumes:
+      # Folhas de frequência (PDF/ZIP) geradas pelo backend — sem isso,
+      # tudo some toda vez que o container é recriado (ver ARQUIVOS_DIR
+      # na config e internal/frequencia/storage.go).
+      - arquivos_data:/data/arquivos
     # Publicado só em localhost: dá para testar a API direto
     # (http://localhost:8001/api/health) sem expor a porta na rede externa —
     # o tráfego real do usuário final passa pelo nginx do frontend (/api).
@@ -60,6 +65,7 @@ services:
 
 volumes:
   db_data:
+  arquivos_data:
 
 networks:
   sejuscrh:

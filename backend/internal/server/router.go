@@ -17,10 +17,16 @@ import (
 
 // Dependencies agrupa tudo que o router precisa para registrar as rotas.
 type Dependencies struct {
-	Config      *config.Config
-	Health      *handlers.HealthHandler
-	Auth        *handlers.AuthHandler
-	Funcionario *handlers.FuncionarioHandler
+	Config         *config.Config
+	Health         *handlers.HealthHandler
+	Auth           *handlers.AuthHandler
+	Usuario        *handlers.UsuarioHandler
+	Funcionario    *handlers.FuncionarioHandler
+	FuncionarioSub *handlers.FuncionarioSubrecursosHandler
+	Estagiario     *handlers.EstagiarioHandler
+	AuditLog       *handlers.AuditLogHandler
+	Feriado        *handlers.FeriadoHandler
+	Frequencia     *handlers.FrequenciaHandler
 }
 
 func NewRouter(d Dependencies) http.Handler {
@@ -42,22 +48,96 @@ func NewRouter(d Dependencies) http.Handler {
 		r.Get("/health", d.Health.Check)
 
 		r.Post("/auth/login", d.Auth.Login)
+		// Refresh não usa Auth (o access token pode já ter expirado): a
+		// validação é do próprio refresh token, dentro do handler.
+		r.Post("/auth/refresh", d.Auth.Refresh)
 
 		r.Group(func(r chi.Router) {
 			r.Use(appmiddleware.Auth(d.Config.JWTSecret))
 
 			r.Get("/auth/me", d.Auth.Me)
+			r.Put("/auth/senha", d.Auth.ChangePassword)
 
 			r.Route("/funcionarios", func(r chi.Router) {
 				// Leitura: qualquer papel autenticado, inclusive
-				// "secretaria" (somente leitura em todo o sistema).
+				// "secretaria" (somente leitura em todo o sistema) —
+				// inclui os sub-recursos (beneficiários/férias/transferências).
 				r.Get("/", d.Funcionario.List)
 				r.Get("/{id}", d.Funcionario.Get)
+				r.Get("/{id}/beneficiarios", d.FuncionarioSub.ListBeneficiarios)
+				r.Get("/{id}/ferias", d.FuncionarioSub.ListFerias)
+				r.Get("/{id}/transferencias", d.FuncionarioSub.ListTransferencias)
+				r.Get("/{id}/frequencia", d.Frequencia.DownloadPDF)
 
 				// Escrita: só admin e rh (ver models.Role.CanWrite).
 				r.Group(func(r chi.Router) {
 					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
 					r.Post("/", d.Funcionario.Create)
+					r.Put("/{id}", d.Funcionario.Update)
+					r.Delete("/{id}", d.Funcionario.Delete)
+					r.Post("/{id}/restaurar", d.Funcionario.Restore)
+
+					r.Post("/{id}/beneficiarios", d.FuncionarioSub.CreateBeneficiario)
+					r.Delete("/{id}/beneficiarios/{beneficiarioID}", d.FuncionarioSub.DeleteBeneficiario)
+					r.Post("/{id}/ferias", d.FuncionarioSub.CreateFerias)
+					r.Delete("/{id}/ferias/{feriasID}", d.FuncionarioSub.DeleteFerias)
+					r.Post("/{id}/transferencias", d.FuncionarioSub.CreateTransferencia)
+					r.Delete("/{id}/transferencias/{transferenciaID}", d.FuncionarioSub.DeleteTransferencia)
+
+					r.Post("/{id}/frequencia/gerar", d.Frequencia.GerarPDF)
+				})
+			})
+
+			r.Route("/estagiarios", func(r chi.Router) {
+				// Mesma política de acesso de /funcionarios.
+				r.Get("/", d.Estagiario.List)
+				r.Get("/{id}", d.Estagiario.Get)
+
+				r.Group(func(r chi.Router) {
+					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
+					r.Post("/", d.Estagiario.Create)
+					r.Put("/{id}", d.Estagiario.Update)
+					r.Delete("/{id}", d.Estagiario.Delete)
+					r.Post("/{id}/restaurar", d.Estagiario.Restore)
+				})
+			})
+
+			// Gestão de contas: só admin (ver models.Role, doc no topo).
+			r.Route("/usuarios", func(r chi.Router) {
+				r.Use(appmiddleware.RequireRole(string(models.RoleAdmin)))
+				r.Get("/", d.Usuario.List)
+				r.Post("/", d.Usuario.Create)
+				r.Put("/{id}", d.Usuario.UpdateRoleStatus)
+				r.Post("/{id}/resetar-senha", d.Usuario.ResetPassword)
+			})
+
+			// Auditoria: só admin — quem fez o quê, de onde (ver
+			// internal/audit para a política de dados sensíveis).
+			r.Group(func(r chi.Router) {
+				r.Use(appmiddleware.RequireRole(string(models.RoleAdmin)))
+				r.Get("/audit-logs", d.AuditLog.List)
+			})
+
+			// Feriados: leitura livre (usado pelo calendário e por baixo
+			// dos panos no cálculo de dias úteis), escrita só admin/rh.
+			r.Route("/feriados", func(r chi.Router) {
+				r.Get("/", d.Feriado.List)
+				r.Group(func(r chi.Router) {
+					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
+					r.Post("/", d.Feriado.Create)
+					r.Delete("/{id}", d.Feriado.Delete)
+				})
+			})
+
+			// Lotes de frequência por setor (ZIP) — leitura livre,
+			// geração só admin/rh. Download individual fica em
+			// /funcionarios/{id}/frequencia acima.
+			r.Route("/frequencia/zip", func(r chi.Router) {
+				r.Get("/", d.Frequencia.ListZip)
+				r.Get("/{id}", d.Frequencia.DownloadZip)
+				r.Group(func(r chi.Router) {
+					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
+					r.Post("/", d.Frequencia.GerarZip)
 				})
 			})
 		})

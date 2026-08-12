@@ -16,6 +16,15 @@ type Funcionario struct {
 	SecretariaLotacao *string    `json:"secretaria_lotacao,omitempty"`
 	Status            string     `json:"status"`
 
+	// Jornada — usados na folha de frequência (ver internal/frequencia).
+	// HorarioEntrada/HorarioSaida vêm de colunas TIME; o driver MySQL
+	// devolve TIME como string ("08:00:00"), não time.Time (só
+	// DATE/DATETIME/TIMESTAMP são convertidos com parseTime=true) — por
+	// isso são *string aqui, não *Date.
+	HorarioEntrada *string `json:"horario_entrada,omitempty"`
+	HorarioSaida   *string `json:"horario_saida,omitempty"`
+	CargaHoraria   *string `json:"carga_horaria,omitempty"`
+
 	CPF                  string  `json:"cpf,omitempty"`
 	RG                   string  `json:"rg,omitempty"`
 	OrgaoEmissor         string  `json:"orgao_emissor,omitempty"`
@@ -28,11 +37,11 @@ type Funcionario struct {
 	NomeMae              string  `json:"nome_mae,omitempty"`
 	VencimentoSalario    string  `json:"vencimento_salario,omitempty"`
 
-	DataNascimento *time.Time `json:"data_nascimento,omitempty"`
+	DataNascimento *Date `json:"data_nascimento,omitempty"`
 	Sexo           *string    `json:"sexo,omitempty"`
 	EstadoCivil    *string    `json:"estado_civil,omitempty"`
 
-	DataAdmissao *time.Time `json:"data_admissao,omitempty"`
+	DataAdmissao *Date `json:"data_admissao,omitempty"`
 	CadastradoPor *int64    `json:"cadastrado_por,omitempty"`
 
 	CreatedAt time.Time `json:"created_at"`
@@ -59,6 +68,10 @@ type FuncionarioRow struct {
 	SecretariaLotacao *string `db:"secretaria_lotacao"`
 	Status            string  `db:"status"`
 
+	HorarioEntrada *string `db:"horario_entrada"`
+	HorarioSaida   *string `db:"horario_saida"`
+	CargaHoraria   *string `db:"carga_horaria"`
+
 	CPFEnc               *string `db:"cpf_enc"`
 	CPFHash              *string `db:"cpf_hash"`
 	RGEnc                *string `db:"rg_enc"`
@@ -72,11 +85,11 @@ type FuncionarioRow struct {
 	NomeMaeEnc           *string `db:"nome_mae_enc"`
 	VencimentoSalarioEnc *string `db:"vencimento_salario_enc"`
 
-	DataNascimento *time.Time `db:"data_nascimento"`
+	DataNascimento *Date `db:"data_nascimento"`
 	Sexo           *string    `db:"sexo"`
 	EstadoCivil    *string    `db:"estado_civil"`
 
-	DataAdmissao  *time.Time `db:"data_admissao"`
+	DataAdmissao  *Date `db:"data_admissao"`
 	CadastradoPor *int64     `db:"cadastrado_por"`
 
 	CreatedAt time.Time  `db:"created_at"`
