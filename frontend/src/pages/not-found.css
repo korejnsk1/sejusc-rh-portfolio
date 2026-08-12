@@ -1,0 +1,26 @@
+.not-found {
+  text-align: center;
+  padding-top: 80px;
+}
+
+.not-found h2 {
+  font-size: 48px;
+  font-weight: 800;
+  color: var(--accent);
+  margin: 0;
+}
+
+.not-found p {
+  color: var(--text);
+  margin: 8px 0 20px;
+}
+
+.not-found a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.not-found a:hover {
+  text-decoration: underline;
+}

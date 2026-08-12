@@ -3,7 +3,7 @@
   flex-direction: column;
   gap: 6px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text-h);
 }
 
@@ -12,10 +12,10 @@
   align-items: center;
   gap: 8px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 0 12px;
-  background: var(--bg);
-  color: var(--text);
+  background: var(--surface);
+  color: var(--text-muted);
 }
 
 .field-input:focus-within {
@@ -29,7 +29,8 @@
   border: none;
   outline: none;
   background: transparent;
-  padding: 10px 0;
+  padding: 11px 0;
+  font-family: var(--sans);
   font-size: 14px;
   color: var(--text-h);
 }
@@ -37,7 +38,7 @@
 .field-toggle {
   border: none;
   background: transparent;
-  color: var(--text);
+  color: var(--text-muted);
   cursor: pointer;
   display: flex;
   align-items: center;

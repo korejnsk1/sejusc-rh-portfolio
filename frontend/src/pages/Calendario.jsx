@@ -1,7 +1,12 @@
+import { Card } from "../components/ui/Card"
+
 export function Calendario() {
   return (
-    <section>
-      <p>Página de exemplo — calendário de eventos e escalas entra aqui.</p>
-    </section>
+    <Card title="Calendário" description="Eventos, escalas e compromissos do setor.">
+      <p className="placeholder-text">
+        Esta página está em construção — em breve você poderá visualizar e agendar eventos por
+        aqui.
+      </p>
+    </Card>
   )
 }

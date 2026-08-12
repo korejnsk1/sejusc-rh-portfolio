@@ -2,7 +2,7 @@ import { useEffect } from "react"
 import { X } from "lucide-react"
 import "./modal.css"
 
-export function Modal({ open, onClose, title, children }) {
+export function Modal({ open, onClose, title, children, size = "md" }) {
   useEffect(() => {
     if (!open) return
     function handleKey(event) {
@@ -16,7 +16,7 @@ export function Modal({ open, onClose, title, children }) {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-card" onClick={(event) => event.stopPropagation()}>
+      <div className={`modal-card modal-${size}`} onClick={(event) => event.stopPropagation()}>
         <div className="modal-header">
           <h2>{title}</h2>
           <button type="button" className="modal-close" onClick={onClose} aria-label="Fechar">

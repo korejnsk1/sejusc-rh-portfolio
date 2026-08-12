@@ -1,7 +1,9 @@
 .header {
-  height: 60px;
+  height: 64px;
   flex-shrink: 0;
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-header);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -9,8 +11,8 @@
 }
 
 .header-title {
-  font-size: 18px;
-  font-weight: 600;
+  font-size: 19px;
+  font-weight: 700;
   color: var(--text-h);
   margin: 0;
 }
@@ -25,9 +27,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 6px;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm);
   border: none;
   background: transparent;
   color: var(--text);
@@ -37,20 +39,4 @@
 .icon-btn:hover {
   background: var(--surface-hover);
   color: var(--text-h);
-}
-
-.header-user {
-  font-size: 13px;
-  color: var(--text);
-  margin: 0 4px;
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@media (max-width: 640px) {
-  .header-user {
-    display: none;
-  }
 }

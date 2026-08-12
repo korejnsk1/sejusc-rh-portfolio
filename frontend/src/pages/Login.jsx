@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Navigate, useLocation, useNavigate } from "react-router-dom"
-import { Eye, EyeOff, IdCard, Lock, LogIn, Loader2 } from "lucide-react"
+import { Eye, EyeOff, IdCard, Landmark, Lock, LogIn, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "../context/AuthContext"
 import { RecoveryModal } from "../components/auth/RecoveryModal"
@@ -41,14 +41,20 @@ export function Login() {
   }
 
   return (
-    <div className="login-page">
+    <div className="login-page" data-theme="light">
       <div className="login-card">
         <div className="login-brand">
-          <div className="login-logo">SR</div>
-          <h1>SEJUSC-RH</h1>
+          <div className="login-avatar">
+            <Landmark size={22} />
+          </div>
+          <div className="login-brand-text">
+            <span className="login-wordmark">SEJUSC</span>
+            <span className="login-wordmark-sub">RECURSOS HUMANOS</span>
+          </div>
         </div>
 
-        <p className="login-subtitle">Entre com seu CPF e senha para continuar</p>
+        <h1 className="login-heading">Bem-vindo</h1>
+        <p className="login-subtitle">Entre com seu CPF e senha para acessar o sistema</p>
 
         <form className="login-form" onSubmit={handleSubmit}>
           <label className="field">
@@ -101,7 +107,11 @@ export function Login() {
         </div>
 
         <p className="login-hint">Ambiente de demonstração — qualquer CPF e senha funcionam.</p>
+
+        <p className="login-footer">SEJUSC-RH — Sistema de Gestão de Recursos Humanos</p>
       </div>
+
+      <span className="login-version">v1.0.0</span>
 
       <RecoveryModal open={recoveryOpen} onClose={() => setRecoveryOpen(false)} />
     </div>

@@ -1,7 +1,12 @@
+import { Card } from "../components/ui/Card"
+
 export function Frequencia() {
   return (
-    <section>
-      <p>Página de exemplo — registro e controle de frequência entram aqui.</p>
-    </section>
+    <Card title="Frequência" description="Registro e controle de frequência dos servidores.">
+      <p className="placeholder-text">
+        Esta página está em construção — em breve você poderá acompanhar entradas, saídas e
+        faltas por aqui.
+      </p>
+    </Card>
   )
 }

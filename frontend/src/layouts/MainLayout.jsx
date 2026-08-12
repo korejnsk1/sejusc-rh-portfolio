@@ -1,7 +1,9 @@
+import { useEffect, useState } from "react"
 import { Outlet, useLocation } from "react-router-dom"
 import { Toaster } from "sonner"
 import { Sidebar } from "../components/layout/Sidebar"
 import { Header } from "../components/layout/Header"
+import { CommandPalette } from "../components/search/CommandPalette"
 import "./main-layout.css"
 
 const PAGE_TITLES = {
@@ -15,6 +17,19 @@ const PAGE_TITLES = {
 export function MainLayout() {
   const { pathname } = useLocation()
   const title = PAGE_TITLES[pathname] ?? "SEJUSC-RH"
+  const [paletteOpen, setPaletteOpen] = useState(false)
+
+  useEffect(() => {
+    function handleKeyDown(event) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault()
+        setPaletteOpen(true)
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [])
 
   return (
     <div className="app-shell">
@@ -26,6 +41,7 @@ export function MainLayout() {
         </main>
       </div>
       <Toaster position="top-right" richColors closeButton />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   )
 }

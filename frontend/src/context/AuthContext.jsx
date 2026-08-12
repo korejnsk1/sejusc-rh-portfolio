@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useState } from "react"
+import { seedEmployees } from "../data/employees"
 
 const AuthContext = createContext(null)
 const STORAGE_KEY = "sejusc_auth_user"
@@ -12,13 +13,19 @@ function readStoredUser() {
   }
 }
 
+function pickDemoName(cpf) {
+  const digits = cpf.replace(/\D/g, "")
+  const sum = digits.split("").reduce((acc, digit) => acc + Number(digit), 0)
+  return seedEmployees[sum % seedEmployees.length].name
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(readStoredUser)
 
   const login = useCallback((cpf) => {
     return new Promise((resolve) => {
       setTimeout(() => {
-        const nextUser = { cpf }
+        const nextUser = { cpf, name: pickDemoName(cpf) }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser))
         setUser(nextUser)
         resolve(nextUser)
