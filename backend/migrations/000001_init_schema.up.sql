@@ -30,7 +30,11 @@ CREATE TABLE usuarios (
     nome                VARCHAR(150)    NOT NULL,
     matricula           VARCHAR(50)     NOT NULL,
     password_hash       VARCHAR(255)    NOT NULL COMMENT 'bcrypt, nunca texto claro',
-    role                ENUM('admin','editor','viewer') NOT NULL DEFAULT 'viewer',
+    -- admin: superusuário (edita/vê tudo + gerencia contas de usuários).
+    -- rh: edita e vê todos os dados de RH (funcionários, estagiários,
+    --     documentos etc.), mas não gerencia contas de outros usuários.
+    -- secretaria: vê tudo, somente leitura (nunca cria/edita/exclui).
+    role                ENUM('admin','rh','secretaria') NOT NULL DEFAULT 'secretaria',
     cargo               VARCHAR(100)    DEFAULT NULL,
     cpf_enc             TEXT            DEFAULT NULL COMMENT 'AES-256-GCM, base64',
     cpf_hash            CHAR(64)        DEFAULT NULL COMMENT 'HMAC-SHA256 blind index do CPF',

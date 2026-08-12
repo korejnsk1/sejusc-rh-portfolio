@@ -38,7 +38,7 @@ criptografia de campo para dados sensíveis.
 │   ├── migrations/          schema versionado (embutido no binário)
 │   └── Dockerfile
 ├── frontend/                 React (Ricardo) — SPA
-│   ├── src/lib/api.js        cliente HTTP; BASE_URL default = http://localhost:8080
+│   ├── src/lib/api.js        cliente HTTP; BASE_URL default = http://localhost:8081
 │   ├── Dockerfile             build multi-stage -> nginx (adicionado aqui)
 │   └── nginx.conf             serve o build e faz proxy de /api -> backend (adicionado aqui)
 ├── docker-compose.yml
@@ -85,6 +85,45 @@ não foi gerado ainda porque depende de decisões (quais tabelas importar, o
 que fazer com `usuarios.senha` em texto claro — forçar reset de senha no
 primeiro acesso é o mais seguro).
 
+## Deploy
+
+Este sistema fica hospedado no mesmo servidor do **hub GTI**
+(`10.0.0.10`), então:
+
+- **Porta pública: 8081** (`FRONTEND_PORT` no `.env`). Escolhida para não
+  colidir com o que o hub GTI já usa nessa máquina.
+- O backend nunca é exposto além de `127.0.0.1` no host — só o nginx do
+  frontend fala com ele, via rede interna do `docker-compose`. Se `8001`
+  (`BACKEND_PORT`) colidir com outro serviço local do host, troque só essa
+  variável, sem tocar em código.
+- Antes do primeiro `docker compose up` em produção, confirme com quem
+  administra o hub GTI que `8081`/`8001` estão livres nesse host
+  (`ss -tlnp` ou `docker ps` no servidor).
+- `CORS_ALLOWED_ORIGIN` em produção deve apontar para
+  `http://10.0.0.10:8081` (ou o domínio, se houver um na frente).
+
+## Papéis de usuário (RBAC)
+
+Três papéis, aplicados em `usuarios.role` e checados em
+`internal/middleware.RequireRole` nas rotas do backend:
+
+| Papel        | Vê tudo | Edita (funcionários, estagiários, documentos...) | Gerencia usuários |
+|--------------|:-------:|:-------------------------------------------------:|:------------------:|
+| `admin`      | ✅ | ✅ | ✅ (único papel que pode) |
+| `rh`         | ✅ | ✅ | ❌ |
+| `secretaria` | ✅ | ❌ (somente leitura) | ❌ |
+
+- O admin inicial (semeado via `SEED_ADMIN_*`) sempre nasce com
+  `role=admin`. Os demais usuários (rh/secretaria) são cadastrados por ele
+  depois — a rota de gestão de usuários (`POST /api/usuarios`, só
+  `admin`) ainda não foi implementada neste scaffold, é o próximo passo
+  natural para vocês criarem as contas da Secretária e do RH.
+- Todo endpoint de escrita novo (`POST`/`PUT`/`DELETE`) deve seguir o
+  padrão já usado em `/funcionarios` em
+  [internal/server/router.go](backend/internal/server/router.go): rota de
+  leitura fora do `RequireRole` (qualquer papel autenticado), rota de
+  escrita dentro de `middleware.RequireRole("admin", "rh")`.
+
 ## Como rodar
 
 1. **Gere os segredos** (nunca reutilize os do `.env.example`):
@@ -107,7 +146,7 @@ primeiro acesso é o mais seguro).
    `.env`) e sobe o frontend.
 
 3. **Acesse:**
-   - Frontend: http://localhost:8080
+   - Frontend: http://localhost:8081
    - API: http://localhost:8001/api/health (só acessível de `localhost`)
    - Login inicial: matrícula `admin`, senha em `SEED_ADMIN_PASSWORD` no
      `.env`.
@@ -126,10 +165,10 @@ primeiro acesso é o mais seguro).
   (`estagiarios`, `beneficiarios`, `documentos` etc., já com schema pronto
   nas migrations).
 - **CORS** está restrito a `CORS_ALLOWED_ORIGIN` (por padrão,
-  `http://localhost:8080`) — ajuste no `.env` se o frontend rodar em outra
+  `http://localhost:8081`) — ajuste no `.env` se o frontend rodar em outra
   origem.
 - **Frontend em dev** (`npm run dev`, porta 5173): `src/lib/api.js` usa
-  `http://localhost:8080` como padrão quando `VITE_API_URL` não está
+  `http://localhost:8081` como padrão quando `VITE_API_URL` não está
   definida — ou seja, mesmo rodando o Vite fora do Docker, as chamadas de
   API batem no nginx do container (`docker compose up` precisa estar de
   pé). Para apontar direto pro backend Go em dev, defina

@@ -33,8 +33,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Publicado só em localhost: dá para testar a API direto
+    # (http://localhost:8001/api/health) sem expor a porta na rede externa —
+    # o tráfego real do usuário final passa pelo nginx do frontend (/api).
+    # BACKEND_PORT é configurável porque este host (10.0.0.10) também roda
+    # o hub GTI — se 8001 colidir com algo já em uso lá, troque só essa
+    # variável no .env, sem mexer em código.
     ports:
-      - "127.0.0.1:8001:8001"
+      - "127.0.0.1:${BACKEND_PORT:-8001}:8001"
     networks:
       - sejuscrh
 
@@ -44,8 +50,11 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
+    # Porta pública do sistema neste servidor: 8081 (definida para não
+    # colidir com o hub GTI, que roda no mesmo host). Ajustável via
+    # FRONTEND_PORT no .env se precisar mudar por ambiente.
     ports:
-      - "8080:80"
+      - "${FRONTEND_PORT:-8081}:80"
     networks:
       - sejuscrh
 

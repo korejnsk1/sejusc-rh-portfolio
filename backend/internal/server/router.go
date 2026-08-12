@@ -12,6 +12,7 @@ import (
 	"sejuscrh-v4/backend/internal/config"
 	"sejuscrh-v4/backend/internal/handlers"
 	appmiddleware "sejuscrh-v4/backend/internal/middleware"
+	"sejuscrh-v4/backend/internal/models"
 )
 
 // Dependencies agrupa tudo que o router precisa para registrar as rotas.
@@ -48,9 +49,16 @@ func NewRouter(d Dependencies) http.Handler {
 			r.Get("/auth/me", d.Auth.Me)
 
 			r.Route("/funcionarios", func(r chi.Router) {
+				// Leitura: qualquer papel autenticado, inclusive
+				// "secretaria" (somente leitura em todo o sistema).
 				r.Get("/", d.Funcionario.List)
-				r.Post("/", d.Funcionario.Create)
 				r.Get("/{id}", d.Funcionario.Get)
+
+				// Escrita: só admin e rh (ver models.Role.CanWrite).
+				r.Group(func(r chi.Router) {
+					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
+					r.Post("/", d.Funcionario.Create)
+				})
 			})
 		})
 	})

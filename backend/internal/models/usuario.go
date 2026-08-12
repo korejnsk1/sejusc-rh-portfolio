@@ -2,14 +2,32 @@ package models
 
 import "time"
 
-// Role define o nível de acesso de um usuário do sistema.
+// Role define o nível de acesso de um usuário do sistema. Os três papéis
+// de negócio (não são níveis genéricos de CRUD):
+//
+//   - RoleAdmin:      superusuário — edita e vê tudo, e é o único papel que
+//     pode gerenciar contas de outros usuários (criar, desativar, trocar
+//     papel). Ver middleware.RequireRole nas rotas /usuarios.
+//   - RoleRH:         edita e vê todos os dados de RH (funcionários,
+//     estagiários, documentos, férias, transferências), mas não gerencia
+//     contas de usuários — só o admin faz isso.
+//   - RoleSecretaria: vê tudo, mas somente leitura. Nunca deve passar em
+//     middleware.RequireRole de uma rota de escrita (POST/PUT/DELETE).
 type Role string
 
 const (
-	RoleAdmin  Role = "admin"
-	RoleEditor Role = "editor"
-	RoleViewer Role = "viewer"
+	RoleAdmin      Role = "admin"
+	RoleRH         Role = "rh"
+	RoleSecretaria Role = "secretaria"
 )
+
+// CanWrite indica se o papel tem permissão de criar/editar/excluir dados de
+// RH (funcionários, estagiários, documentos etc.). Usado nos handlers para
+// decidir quais rotas de escrita aceitam o papel — ver
+// internal/middleware.RequireRole.
+func (r Role) CanWrite() bool {
+	return r == RoleAdmin || r == RoleRH
+}
 
 // Usuario representa uma conta de acesso já decriptografada — é o que
 // trafega dentro da aplicação (handlers, serviços). A senha nunca aparece
