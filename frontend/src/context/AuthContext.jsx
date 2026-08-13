@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useState } from "react"
-import { seedEmployees } from "../data/employees"
+import { authApi } from "../lib/authApi"
 
 const AuthContext = createContext(null)
 const STORAGE_KEY = "sejusc_auth_user"
@@ -13,28 +13,35 @@ function readStoredUser() {
   }
 }
 
-function pickDemoEmployee(cpf) {
-  const digits = cpf.replace(/\D/g, "")
-  const sum = digits.split("").reduce((acc, digit) => acc + Number(digit), 0)
-  return seedEmployees[sum % seedEmployees.length]
+// O backend devolve o usuário com chaves em português (nome, cpf, role...)
+// — mapeado aqui para o formato { id, name, ... } que o resto do frontend
+// (Sidebar, AccountMenu, telas de histórico) já espera.
+function mapUsuario(usuario) {
+  return {
+    id: usuario.id,
+    name: usuario.nome,
+    cpf: usuario.cpf,
+    matricula: usuario.matricula,
+    role: usuario.role,
+    cargo: usuario.cargo,
+    primeiroAcesso: usuario.primeiro_acesso,
+  }
 }
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(readStoredUser)
 
-  const login = useCallback((cpf) => {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        const employee = pickDemoEmployee(cpf)
-        const nextUser = { cpf, name: employee.name, id: employee.id }
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser))
-        setUser(nextUser)
-        resolve(nextUser)
-      }, 800)
-    })
+  const login = useCallback(async (cpf, senha) => {
+    await authApi.login(cpf, senha)
+    const usuario = await authApi.me()
+    const nextUser = mapUsuario(usuario)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser))
+    setUser(nextUser)
+    return nextUser
   }, [])
 
   const logout = useCallback(() => {
+    authApi.logout()
     localStorage.removeItem(STORAGE_KEY)
     setUser(null)
   }, [])
