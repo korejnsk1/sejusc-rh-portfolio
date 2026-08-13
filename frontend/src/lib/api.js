@@ -1,18 +1,53 @@
-const BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8081"
+// Base da API configurável via VITE_API_URL. Sem a env var: em dev aponta
+// direto para o backend Go em localhost:8001 (CORS já libera :5173 pra
+// isso — ver CORS_ALLOWED_ORIGINS no .env.example); em build de produção
+// cai para caminho relativo, porque o nginx do frontend já faz proxy de
+// /api/ para o container do backend no mesmo origin (ver frontend/nginx.conf).
+const BASE_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? "http://localhost:8001" : "")
 
+const ACCESS_TOKEN_KEY = "sejusc_access_token"
+
+export function getAccessToken() {
+  try {
+    return localStorage.getItem(ACCESS_TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function setAccessToken(token) {
+  try {
+    if (token) localStorage.setItem(ACCESS_TOKEN_KEY, token)
+    else localStorage.removeItem(ACCESS_TOKEN_KEY)
+  } catch {
+    // ignore storage errors
+  }
+}
+
+// Todas as respostas da API seguem o envelope { data } | { error } (ver
+// pkg/response no backend) — request() desembrulha isso uma única vez,
+// então quem consome `api` recebe o payload direto ou uma Error com a
+// mensagem que o backend mandou.
 async function request(path, options = {}) {
-  const res = await fetch(`${BASE_URL}${path}`, {
-    headers: { "Content-Type": "application/json", ...options.headers },
+  const token = getAccessToken()
+
+  const res = await fetch(`${BASE_URL}/api${path}`, {
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
     ...options,
   })
 
+  const isJson = res.headers.get("content-type")?.includes("application/json")
+  const body = isJson ? await res.json().catch(() => null) : null
+
   if (!res.ok) {
-    const message = await res.text().catch(() => res.statusText)
-    throw new Error(message || `Request failed with status ${res.status}`)
+    throw new Error(body?.error || res.statusText || `Erro na requisição (${res.status})`)
   }
 
-  if (res.status === 204) return null
-  return res.json()
+  return body?.data ?? null
 }
 
 export const api = {

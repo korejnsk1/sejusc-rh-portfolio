@@ -14,6 +14,7 @@ export function UsersManagement() {
   const { employees, toggleEmployeeActive } = useEmployees()
   const { logEvent } = useHistory()
   const { user } = useAuth()
+  const isAdmin = user?.role === "admin"
 
   const [addModalOpen, setAddModalOpen] = useState(false)
   const [editingEmployee, setEditingEmployee] = useState(null)
@@ -36,9 +37,11 @@ export function UsersManagement() {
         title="Gerenciamento de Usuários"
         description="Contas com acesso ao sistema SEJUSC-RH."
         actions={
-          <Button variant="primary" icon={Plus} onClick={() => setAddModalOpen(true)}>
-            Novo Usuário
-          </Button>
+          isAdmin ? (
+            <Button variant="primary" icon={Plus} onClick={() => setAddModalOpen(true)}>
+              Novo Usuário
+            </Button>
+          ) : null
         }
       >
         <div className="flex flex-col gap-1">

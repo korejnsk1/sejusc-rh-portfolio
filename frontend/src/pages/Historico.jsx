@@ -32,6 +32,7 @@ const TONE_CLASSES = {
 
 const TYPE_META = {
   employee_added: { icon: UserPlus, tone: "success" },
+  user_added: { icon: UserPlus, tone: "success" },
   employee_updated: { icon: UserCog, tone: "warning" },
   employee_removed: { icon: UserMinus, tone: "danger" },
   login: { icon: LogIn, tone: "info" },

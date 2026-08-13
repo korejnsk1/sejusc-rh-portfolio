@@ -42,16 +42,21 @@ export function Login() {
     }
 
     setLoading(true)
-    const loggedUser = await login(cpf)
-    setLoading(false)
-    logEvent({
-      type: "login",
-      title: "Login realizado",
-      description: "Acesso ao sistema via CPF.",
-      actor: loggedUser.name,
-    })
-    toast.success("Login realizado com sucesso.")
-    navigate(from, { replace: true })
+    try {
+      const loggedUser = await login(cpf, password)
+      logEvent({
+        type: "login",
+        title: "Login realizado",
+        description: "Acesso ao sistema via CPF.",
+        actor: loggedUser.name,
+      })
+      toast.success("Login realizado com sucesso.")
+      navigate(from, { replace: true })
+    } catch (error) {
+      toast.error(error.message || "Não foi possível entrar. Verifique CPF e senha.")
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -149,10 +154,6 @@ export function Login() {
               Esqueceu sua senha? Recuperar acesso
             </button>
           </div>
-
-          <p className="mt-4 text-center text-xs text-slate-400">
-            Ambiente de demonstração — qualquer CPF e senha funcionam.
-          </p>
         </div>
 
         <footer className="mt-6 flex flex-col items-center gap-3 text-center">

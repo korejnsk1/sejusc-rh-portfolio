@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react"
 import { Outlet, useLocation } from "react-router-dom"
-import { Toaster } from "sonner"
 import { Sidebar } from "../components/layout/Sidebar"
 import { Header } from "../components/layout/Header"
 import { Footer } from "../components/layout/Footer"
@@ -46,7 +45,6 @@ export function MainLayout() {
         </main>
         <Footer />
       </div>
-      <Toaster position="top-right" richColors closeButton />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   )
