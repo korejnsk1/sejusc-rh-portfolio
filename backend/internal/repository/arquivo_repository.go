@@ -121,7 +121,7 @@ func (r *ArquivoZipRepository) List(ctx context.Context, f ArquivoZipFilter) ([]
 		return nil, 0, fmt.Errorf("repository: contar arquivos_zip: %w", err)
 	}
 
-	var out []*models.ArquivoZip
+	out := []*models.ArquivoZip{} // não nil: lista vazia deve virar "[]" no JSON, nunca "null"
 	query := "SELECT id, mes, ano, setor, tipo, nome, caminho_zip, created_at FROM arquivos_zip " + where +
 		" ORDER BY created_at DESC LIMIT ? OFFSET ?"
 	if err := r.db.SelectContext(ctx, &out, query, append(args, f.Limit, f.Offset)...); err != nil {

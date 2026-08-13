@@ -15,23 +15,23 @@ type Estagiario struct {
 	TurnoModalidade   *string `json:"turno_modalidade,omitempty"`
 	Status            string  `json:"status"`
 
-	RA                 string `json:"ra,omitempty"`
-	CPF                string `json:"cpf,omitempty"`
-	NomeEmergencia     string `json:"nome_emergencia,omitempty"`
+	RA                   string  `json:"ra,omitempty"`
+	CPF                  string  `json:"cpf,omitempty"`
+	NomeEmergencia       string  `json:"nome_emergencia,omitempty"`
 	ParentescoEmergencia *string `json:"parentesco_emergencia,omitempty"`
-	ContatoEmergencia  string `json:"contato_emergencia,omitempty"`
-	Banco              string `json:"banco,omitempty"`
-	Agencia            string `json:"agencia,omitempty"`
-	ContaCorrente      string `json:"conta_corrente,omitempty"`
-	ValorBolsa         string `json:"valor_bolsa,omitempty"`
-	AuxilioTransporte  string `json:"auxilio_transporte,omitempty"`
+	ContatoEmergencia    string  `json:"contato_emergencia,omitempty"`
+	Banco                string  `json:"banco,omitempty"`
+	Agencia              string  `json:"agencia,omitempty"`
+	ContaCorrente        string  `json:"conta_corrente,omitempty"`
+	ValorBolsa           string  `json:"valor_bolsa,omitempty"`
+	AuxilioTransporte    string  `json:"auxilio_transporte,omitempty"`
 
-	EtniaRaca      *string `json:"etnia_raca,omitempty"`
-	TipoSanguineo  *string `json:"tipo_sanguineo,omitempty"`
-	EstadoCivil    *string `json:"estado_civil,omitempty"`
-	PCD            bool    `json:"pcd"`
+	EtniaRaca       *string `json:"etnia_raca,omitempty"`
+	TipoSanguineo   *string `json:"tipo_sanguineo,omitempty"`
+	EstadoCivil     *string `json:"estado_civil,omitempty"`
+	PCD             bool    `json:"pcd"`
 	TipoDeficiencia *string `json:"tipo_deficiencia,omitempty"`
-	LaudoMedico    bool    `json:"laudo_medico"`
+	LaudoMedico     bool    `json:"laudo_medico"`
 
 	DataInicioCurso   *Date `json:"data_inicio_curso,omitempty"`
 	DataFimCurso      *Date `json:"data_fim_curso,omitempty"`

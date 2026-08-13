@@ -1,0 +1,82 @@
+name: Backend CI
+
+# Roda em todo push/PR que toque o backend — gofmt, go vet, build e a
+# suíte de testes completa (unitários + integração contra um MySQL de
+# serviço do próprio runner, ver internal/testsupport).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-ci.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    # Serviço MySQL do próprio runner — muito mais simples que subir um
+    # container Docker à parte (o padrão usado em scripts/test.sh, feito
+    # pra rodar localmente numa máquina de dev). O runner do GitHub já
+    # expõe o serviço em localhost:3306 automaticamente.
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: testroot
+          MYSQL_DATABASE: sejuscrh_v4_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -ptestroot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache-dependency-path: backend/go.sum
+
+      - name: Baixar dependências
+        working-directory: backend
+        run: go mod download
+
+      - name: Checar formatação (gofmt)
+        working-directory: backend
+        run: |
+          UNFORMATTED="$(gofmt -l .)"
+          if [ -n "$UNFORMATTED" ]; then
+            echo "Os arquivos abaixo não estão formatados — rode 'gofmt -w .' localmente:"
+            echo "$UNFORMATTED"
+            exit 1
+          fi
+
+      - name: go vet
+        working-directory: backend
+        run: go vet ./...
+
+      - name: Build
+        working-directory: backend
+        run: go build ./...
+
+      - name: Testes (unitários + integração)
+        working-directory: backend
+        env:
+          # -p 1: internal/repository e internal/server compartilham o
+          # mesmo banco de teste — rodar pacotes em paralelo causa corrida
+          # entre truncagens/inserts de pacotes diferentes na mesma
+          # tabela (ver comentário em scripts/test.sh, onde isso já
+          # mordeu localmente antes de virar essa regra documentada).
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: "3306"
+          TEST_DB_USER: root
+          TEST_DB_PASSWORD: testroot
+          TEST_DB_NAME: sejuscrh_v4_test
+        run: go test -p 1 -v ./...

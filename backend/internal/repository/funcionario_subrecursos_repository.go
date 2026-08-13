@@ -18,10 +18,12 @@ import (
 // BeneficiarioRepository gerencia os dependentes de um funcionário.
 type BeneficiarioRepository struct{ db *sqlx.DB }
 
-func NewBeneficiarioRepository(db *sqlx.DB) *BeneficiarioRepository { return &BeneficiarioRepository{db: db} }
+func NewBeneficiarioRepository(db *sqlx.DB) *BeneficiarioRepository {
+	return &BeneficiarioRepository{db: db}
+}
 
 func (r *BeneficiarioRepository) ListByFuncionario(ctx context.Context, funcionarioID int64) ([]*models.Beneficiario, error) {
-	var out []*models.Beneficiario
+	out := []*models.Beneficiario{} // não nil: lista vazia deve virar "[]" no JSON, nunca "null"
 	err := r.db.SelectContext(ctx, &out, `
 		SELECT id, funcionario_id, nome, parentesco, data_nascimento, created_at, updated_at
 		FROM beneficiarios WHERE funcionario_id = ? ORDER BY nome
@@ -59,7 +61,7 @@ type FeriasRepository struct{ db *sqlx.DB }
 func NewFeriasRepository(db *sqlx.DB) *FeriasRepository { return &FeriasRepository{db: db} }
 
 func (r *FeriasRepository) ListByFuncionario(ctx context.Context, funcionarioID int64) ([]*models.FuncionarioFerias, error) {
-	var out []*models.FuncionarioFerias
+	out := []*models.FuncionarioFerias{} // não nil: lista vazia deve virar "[]" no JSON, nunca "null"
 	err := r.db.SelectContext(ctx, &out, `
 		SELECT id, funcionario_id, periodo_aquisicao, periodo_utilizacao, created_at
 		FROM funcionario_ferias WHERE funcionario_id = ? ORDER BY created_at DESC
@@ -99,7 +101,7 @@ func NewTransferenciaRepository(db *sqlx.DB) *TransferenciaRepository {
 }
 
 func (r *TransferenciaRepository) ListByFuncionario(ctx context.Context, funcionarioID int64) ([]*models.FuncionarioTransferencia, error) {
-	var out []*models.FuncionarioTransferencia
+	out := []*models.FuncionarioTransferencia{} // não nil: lista vazia deve virar "[]" no JSON, nunca "null"
 	err := r.db.SelectContext(ctx, &out, `
 		SELECT id, funcionario_id, data_transferencia, de_lotacao, para_lotacao, created_at
 		FROM funcionario_transferencias WHERE funcionario_id = ? ORDER BY data_transferencia DESC

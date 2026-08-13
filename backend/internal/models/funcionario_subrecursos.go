@@ -6,13 +6,13 @@ import "time"
 // o bastante pra justificar criptografia — nome de dependente e
 // parentesco não entram na mesma categoria de CPF/dados bancários).
 type Beneficiario struct {
-	ID              int64      `json:"id" db:"id"`
-	FuncionarioID   int64      `json:"funcionario_id" db:"funcionario_id"`
-	Nome            string     `json:"nome" db:"nome"`
-	Parentesco      *string    `json:"parentesco,omitempty" db:"parentesco"`
-	DataNascimento  *Date `json:"data_nascimento,omitempty" db:"data_nascimento"`
-	CreatedAt       time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at" db:"updated_at"`
+	ID             int64     `json:"id" db:"id"`
+	FuncionarioID  int64     `json:"funcionario_id" db:"funcionario_id"`
+	Nome           string    `json:"nome" db:"nome"`
+	Parentesco     *string   `json:"parentesco,omitempty" db:"parentesco"`
+	DataNascimento *Date     `json:"data_nascimento,omitempty" db:"data_nascimento"`
+	CreatedAt      time.Time `json:"created_at" db:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at" db:"updated_at"`
 }
 
 // FuncionarioFerias é um registro de período aquisitivo/de gozo de férias.
@@ -26,10 +26,10 @@ type FuncionarioFerias struct {
 
 // FuncionarioTransferencia é um registro de mudança de lotação.
 type FuncionarioTransferencia struct {
-	ID                 int64      `json:"id" db:"id"`
-	FuncionarioID      int64      `json:"funcionario_id" db:"funcionario_id"`
-	DataTransferencia  *Date `json:"data_transferencia,omitempty" db:"data_transferencia"`
-	DeLotacao          *string    `json:"de_lotacao,omitempty" db:"de_lotacao"`
-	ParaLotacao        *string    `json:"para_lotacao,omitempty" db:"para_lotacao"`
-	CreatedAt          time.Time  `json:"created_at" db:"created_at"`
+	ID                int64     `json:"id" db:"id"`
+	FuncionarioID     int64     `json:"funcionario_id" db:"funcionario_id"`
+	DataTransferencia *Date     `json:"data_transferencia,omitempty" db:"data_transferencia"`
+	DeLotacao         *string   `json:"de_lotacao,omitempty" db:"de_lotacao"`
+	ParaLotacao       *string   `json:"para_lotacao,omitempty" db:"para_lotacao"`
+	CreatedAt         time.Time `json:"created_at" db:"created_at"`
 }

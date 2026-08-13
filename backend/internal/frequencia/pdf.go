@@ -85,7 +85,7 @@ const (
 func GerarFolhaFrequencia(info FuncionarioInfo, ano, mes int, dias []Dia) ([]byte, error) {
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetMargins(margemEsq, topoConteudo, margemDir)
-	pdf.SetAutoPageBreak(false, 0) // paginação manual — precisa redesenhar o timbrado a cada página
+	pdf.SetAutoPageBreak(false, 0)                      // paginação manual — precisa redesenhar o timbrado a cada página
 	tr := pdf.UnicodeTranslatorFromDescriptor("cp1252") // cobre acentuação do português
 
 	imgName := "timbrado"

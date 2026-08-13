@@ -241,9 +241,9 @@ func (r *FuncionarioRepository) Restore(ctx context.Context, id int64) error {
 }
 
 type encryptedFields struct {
-	cpf, rg, orgaoEmissor, pis, tituloEleitor  string
-	endereco, telefone, contatoEmergencia      string
-	nomePai, nomeMae, vencimentoSalario        string
+	cpf, rg, orgaoEmissor, pis, tituloEleitor string
+	endereco, telefone, contatoEmergencia     string
+	nomePai, nomeMae, vencimentoSalario       string
 }
 
 type hashFields struct {

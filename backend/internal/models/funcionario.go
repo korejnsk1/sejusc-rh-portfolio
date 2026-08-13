@@ -7,14 +7,14 @@ import "time"
 // para o espelho da tabela (com colunas *_enc) usado apenas dentro do
 // repository.
 type Funcionario struct {
-	ID                BigID      `json:"id"`
-	Nome              string     `json:"nome"`
-	Matricula         *string    `json:"matricula,omitempty"`
-	Vinculo           *string    `json:"vinculo,omitempty"`
-	Cargo             *string    `json:"cargo,omitempty"`
-	Funcao            *string    `json:"funcao,omitempty"`
-	SecretariaLotacao *string    `json:"secretaria_lotacao,omitempty"`
-	Status            string     `json:"status"`
+	ID                BigID   `json:"id"`
+	Nome              string  `json:"nome"`
+	Matricula         *string `json:"matricula,omitempty"`
+	Vinculo           *string `json:"vinculo,omitempty"`
+	Cargo             *string `json:"cargo,omitempty"`
+	Funcao            *string `json:"funcao,omitempty"`
+	SecretariaLotacao *string `json:"secretaria_lotacao,omitempty"`
+	Status            string  `json:"status"`
 
 	// Jornada — usados na folha de frequência (ver internal/frequencia).
 	// HorarioEntrada/HorarioSaida vêm de colunas TIME; o driver MySQL
@@ -25,24 +25,24 @@ type Funcionario struct {
 	HorarioSaida   *string `json:"horario_saida,omitempty"`
 	CargaHoraria   *string `json:"carga_horaria,omitempty"`
 
-	CPF                  string  `json:"cpf,omitempty"`
-	RG                   string  `json:"rg,omitempty"`
-	OrgaoEmissor         string  `json:"orgao_emissor,omitempty"`
-	PIS                  string  `json:"pis,omitempty"`
-	TituloEleitor        string  `json:"titulo_eleitor,omitempty"`
-	Endereco             string  `json:"endereco,omitempty"`
-	Telefone             string  `json:"telefone,omitempty"`
-	ContatoEmergencia    string  `json:"contato_emergencia,omitempty"`
-	NomePai              string  `json:"nome_pai,omitempty"`
-	NomeMae              string  `json:"nome_mae,omitempty"`
-	VencimentoSalario    string  `json:"vencimento_salario,omitempty"`
+	CPF               string `json:"cpf,omitempty"`
+	RG                string `json:"rg,omitempty"`
+	OrgaoEmissor      string `json:"orgao_emissor,omitempty"`
+	PIS               string `json:"pis,omitempty"`
+	TituloEleitor     string `json:"titulo_eleitor,omitempty"`
+	Endereco          string `json:"endereco,omitempty"`
+	Telefone          string `json:"telefone,omitempty"`
+	ContatoEmergencia string `json:"contato_emergencia,omitempty"`
+	NomePai           string `json:"nome_pai,omitempty"`
+	NomeMae           string `json:"nome_mae,omitempty"`
+	VencimentoSalario string `json:"vencimento_salario,omitempty"`
 
-	DataNascimento *Date `json:"data_nascimento,omitempty"`
-	Sexo           *string    `json:"sexo,omitempty"`
-	EstadoCivil    *string    `json:"estado_civil,omitempty"`
+	DataNascimento *Date   `json:"data_nascimento,omitempty"`
+	Sexo           *string `json:"sexo,omitempty"`
+	EstadoCivil    *string `json:"estado_civil,omitempty"`
 
-	DataAdmissao *Date `json:"data_admissao,omitempty"`
-	CadastradoPor *int64    `json:"cadastrado_por,omitempty"`
+	DataAdmissao  *Date  `json:"data_admissao,omitempty"`
+	CadastradoPor *int64 `json:"cadastrado_por,omitempty"`
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -85,12 +85,12 @@ type FuncionarioRow struct {
 	NomeMaeEnc           *string `db:"nome_mae_enc"`
 	VencimentoSalarioEnc *string `db:"vencimento_salario_enc"`
 
-	DataNascimento *Date `db:"data_nascimento"`
-	Sexo           *string    `db:"sexo"`
-	EstadoCivil    *string    `db:"estado_civil"`
+	DataNascimento *Date   `db:"data_nascimento"`
+	Sexo           *string `db:"sexo"`
+	EstadoCivil    *string `db:"estado_civil"`
 
-	DataAdmissao  *Date `db:"data_admissao"`
-	CadastradoPor *int64     `db:"cadastrado_por"`
+	DataAdmissao  *Date  `db:"data_admissao"`
+	CadastradoPor *int64 `db:"cadastrado_por"`
 
 	CreatedAt time.Time  `db:"created_at"`
 	UpdatedAt time.Time  `db:"updated_at"`

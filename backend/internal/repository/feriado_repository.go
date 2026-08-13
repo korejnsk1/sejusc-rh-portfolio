@@ -17,7 +17,7 @@ func NewFeriadoRepository(db *sqlx.DB) *FeriadoRepository { return &FeriadoRepos
 // ListByAno retorna todos os feriados de um ano (usado pelo cálculo de
 // dias úteis da folha de frequência).
 func (r *FeriadoRepository) ListByAno(ctx context.Context, ano int) ([]*models.Feriado, error) {
-	var out []*models.Feriado
+	out := []*models.Feriado{} // não nil: lista vazia deve virar "[]" no JSON, nunca "null"
 	err := r.db.SelectContext(ctx, &out, `
 		SELECT id, estado, data, descricao, ponto_facultativo
 		FROM feriados_municipais
@@ -31,7 +31,7 @@ func (r *FeriadoRepository) ListByAno(ctx context.Context, ano int) ([]*models.F
 }
 
 func (r *FeriadoRepository) List(ctx context.Context) ([]*models.Feriado, error) {
-	var out []*models.Feriado
+	out := []*models.Feriado{} // não nil: lista vazia deve virar "[]" no JSON, nunca "null"
 	err := r.db.SelectContext(ctx, &out, `
 		SELECT id, estado, data, descricao, ponto_facultativo
 		FROM feriados_municipais

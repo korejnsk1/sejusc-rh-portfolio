@@ -24,7 +24,7 @@ func NewAuditLogHandler(repo *repository.AuditLogRepository) *AuditLogHandler {
 
 type listAuditLogsResponse struct {
 	Items []*models.AuditLog `json:"items"`
-	Total int64               `json:"total"`
+	Total int64              `json:"total"`
 }
 
 // List retorna a trilha de auditoria, mais recente primeiro. Filtros

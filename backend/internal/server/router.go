@@ -27,6 +27,9 @@ type Dependencies struct {
 	AuditLog       *handlers.AuditLogHandler
 	Feriado        *handlers.FeriadoHandler
 	Frequencia     *handlers.FrequenciaHandler
+	Dashboard      *handlers.DashboardHandler
+	Documento      *handlers.DocumentoHandler
+	Busca          *handlers.BuscaHandler
 }
 
 func NewRouter(d Dependencies) http.Handler {
@@ -58,6 +61,14 @@ func NewRouter(d Dependencies) http.Handler {
 			r.Get("/auth/me", d.Auth.Me)
 			r.Put("/auth/senha", d.Auth.ChangePassword)
 
+			// Métricas da tela inicial: leitura livre, nenhum campo
+			// sensível (ver models.DashboardMetricas).
+			r.Get("/dashboard/metricas", d.Dashboard.Metricas)
+
+			// Busca unificada (CommandPalette.jsx): leitura livre, nenhum
+			// campo sensível (ver models.ResultadoBusca).
+			r.Get("/busca", d.Busca.Buscar)
+
 			r.Route("/funcionarios", func(r chi.Router) {
 				// Leitura: qualquer papel autenticado, inclusive
 				// "secretaria" (somente leitura em todo o sistema) —
@@ -68,6 +79,7 @@ func NewRouter(d Dependencies) http.Handler {
 				r.Get("/{id}/ferias", d.FuncionarioSub.ListFerias)
 				r.Get("/{id}/transferencias", d.FuncionarioSub.ListTransferencias)
 				r.Get("/{id}/frequencia", d.Frequencia.DownloadPDF)
+				r.Get("/{id}/documentos", d.Documento.ListPorFuncionario)
 
 				// Escrita: só admin e rh (ver models.Role.CanWrite).
 				r.Group(func(r chi.Router) {
@@ -92,6 +104,7 @@ func NewRouter(d Dependencies) http.Handler {
 				// Mesma política de acesso de /funcionarios.
 				r.Get("/", d.Estagiario.List)
 				r.Get("/{id}", d.Estagiario.Get)
+				r.Get("/{id}/documentos", d.Documento.ListPorEstagiario)
 
 				r.Group(func(r chi.Router) {
 					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
@@ -126,6 +139,22 @@ func NewRouter(d Dependencies) http.Handler {
 					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
 					r.Post("/", d.Feriado.Create)
 					r.Delete("/{id}", d.Feriado.Delete)
+				})
+			})
+
+			// Documentos anexados a funcionário/estagiário: download é
+			// leitura livre (mesmo padrão do resto da API); upload/
+			// arquivar/reativar/excluir só admin/rh. Listagem fica
+			// pendurada em /funcionarios/{id}/documentos e
+			// /estagiarios/{id}/documentos, acima.
+			r.Route("/documentos", func(r chi.Router) {
+				r.Get("/{id}", d.Documento.Download)
+				r.Group(func(r chi.Router) {
+					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
+					r.Post("/", d.Documento.Upload)
+					r.Put("/{id}/arquivar", d.Documento.Arquivar)
+					r.Put("/{id}/reativar", d.Documento.Reativar)
+					r.Delete("/{id}", d.Documento.Delete)
 				})
 			})
 

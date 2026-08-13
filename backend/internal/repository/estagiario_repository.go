@@ -206,7 +206,7 @@ func (r *EstagiarioRepository) Restore(ctx context.Context, id int64) error {
 }
 
 type estagiarioEncryptedFields struct {
-	ra, cpf, nomeEmergencia, contatoEmergencia                string
+	ra, cpf, nomeEmergencia, contatoEmergencia                   string
 	banco, agencia, contaCorrente, valorBolsa, auxilioTransporte string
 }
 

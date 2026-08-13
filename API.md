@@ -170,6 +170,46 @@ admin/rh). `DataNascimento`/`DataTransferencia` também em `"AAAA-MM-DD"`.
 `404` se `{id}` do funcionário não existir (ou estiver desligado) ao criar
 um sub-recurso.
 
+### Documentos anexados
+
+Upload/download de arquivos (RG digitalizado, diploma, atestado etc.)
+vinculados a exatamente um funcionário OU um estagiário. Conteúdo nunca
+passa pelo MySQL — só metadados (nome, tipo, checksum, tamanho); o
+arquivo em si fica em disco.
+
+| Rota | Papel mínimo | Descrição |
+|---|---|---|
+| `GET /api/funcionarios/{id}/documentos` (`?incluir_arquivados=true`) | qualquer autenticado | lista documentos do funcionário (só `ativo` por padrão) |
+| `GET /api/estagiarios/{id}/documentos` (`?incluir_arquivados=true`) | qualquer autenticado | idem, para estagiário |
+| `POST /api/documentos` | admin/rh | upload — `multipart/form-data` |
+| `GET /api/documentos/{id}` | qualquer autenticado | baixa o arquivo (`404` se removido) |
+| `PUT /api/documentos/{id}/arquivar` | admin/rh | `status` → `arquivado` |
+| `PUT /api/documentos/{id}/reativar` | admin/rh | `status` → `ativo` |
+| `DELETE /api/documentos/{id}` | admin/rh | exclusão lógica (`status` → `removido`, arquivo continua em disco) |
+
+`POST /api/documentos` — campos do form (não é JSON, é multipart):
+- `arquivo` (obrigatório): o arquivo em si.
+- `funcionario_id` **ou** `estagiario_id` (exatamente um dos dois, obrigatório).
+- `tipo_documento` (opcional, texto livre — ex.: `"RG"`, `"Diploma"`).
+
+Limites: até **10 MiB**, extensões `.pdf`, `.jpg`, `.jpeg`, `.png`, `.doc`,
+`.docx` (checado pela extensão do nome do arquivo, não pelo conteúdo —
+suficiente pro caso de uso, ver comentário em
+`internal/validate/documento.go`).
+
+```jsonc
+{ "data": {
+  "id": 7, "nome_original": "rg_frente.pdf",
+  "checksum_sha256": "d211de...", "tamanho_bytes": 245678,
+  "tipo_documento": "RG", "funcionario_id": 42, "estagiario_id": null,
+  "status": "ativo", "enviado_por": 1, "created_at": "2026-08-13T12:20:34Z"
+} }
+```
+
+No download, o backend recalcula o SHA-256 do que está em disco e recusa
+servir (`500`) se não bater com o `checksum_sha256` gravado no upload —
+sinal de corrupção do arquivo em disco.
+
 ## Estagiários
 
 Mesmíssimo padrão de Funcionários — rotas, filtros, formato de resposta e
@@ -202,6 +242,35 @@ regra de acesso idênticos, só trocando `/funcionarios` por `/estagiarios`.
 | `PUT /api/estagiarios/{id}` (substituição completa, `status` obrigatório) | admin/rh |
 | `DELETE /api/estagiarios/{id}` (soft delete) | admin/rh |
 | `POST /api/estagiarios/{id}/restaurar` | admin/rh |
+| `GET /api/estagiarios/{id}/documentos` | qualquer autenticado |
+
+Documentos anexados (upload/download) ficam documentados na seção
+"Documentos anexados" logo abaixo de Funcionários — mesma rota
+`POST /api/documentos` serve os dois, só troca `funcionario_id` por
+`estagiario_id` no form.
+
+## Busca global
+
+`GET /api/busca?q=...&limit=...` — autenticado, qualquer papel. Busca
+unificada de funcionários e estagiários por **nome, matrícula ou cargo**
+(matrícula só existe em funcionário — estagiário nunca teve esse campo,
+nem no V3), alimenta o `CommandPalette.jsx`. `q` é obrigatório (`400` se
+vazio); `limit` é opcional, padrão 10, máximo 50.
+
+Resultado mesclado e ordenado por nome (funcionários e estagiários juntos,
+não em blocos separados). **Nunca inclui CPF** nem qualquer campo
+criptografado — é busca rápida, não cadastro completo (esse já existe via
+`GET /api/funcionarios/{id}` / `GET /api/estagiarios/{id}`).
+
+```json
+{ "data": { "items": [
+  { "tipo": "funcionario", "id": 1, "nome": "FULANO DE TAL",
+    "matricula": "123.456-7 A", "cargo": "ASSESSOR IV",
+    "secretaria_lotacao": "SECID/UNIDADE MÓVEL", "status": "ativo" },
+  { "tipo": "estagiario", "id": 32, "nome": "CICLANA DA SILVA",
+    "cargo": "ESTAGIÁRIO", "secretaria_lotacao": "SEDCA", "status": "arquivado" }
+] } }
+```
 
 ## Feriados
 
@@ -293,6 +362,36 @@ Duas travas em `PUT /api/usuarios/{id}`: o próprio admin não consegue
 alterar a própria conta por essa rota (`400` — evita se rebaixar/desativar
 sem querer), e o último admin ativo do sistema não pode ser
 rebaixado/desativado (`409`).
+
+## Dashboard
+
+`GET /api/dashboard/metricas` — autenticado, qualquer papel (leitura
+livre, nenhum campo sensível). Recalculado a cada chamada, sem cache.
+
+```json
+{ "data": {
+  "funcionarios_ativos": 428,
+  "estagiarios_ativos": 40,
+  "funcionarios_em_ferias": 0,
+  "aniversariantes_do_mes": [
+    { "id": 69, "nome": "FULANO DE TAL", "cargo": "ASSESSOR III", "dia": 7 }
+  ],
+  "estagios_vencendo_em_30_dias": [
+    { "id": 12, "nome": "CICLANA SILVA", "cargo": "ESTAGIÁRIA", "data_fim_estagio": "2026-09-01" }
+  ]
+} }
+```
+
+- `aniversariantes_do_mes`: só funcionários (estagiários nunca tiveram
+  campo de data de nascimento, nem no V3), ordenado por dia.
+- `estagios_vencendo_em_30_dias`: estagiários ativos com
+  `data_fim_estagio` dentro dos próximos 30 dias (janela fixa por ora).
+- `funcionarios_em_ferias`: conta por `status = 'ferias'` — não há uma
+  métrica de "férias próximas" ainda porque o período de férias hoje é
+  texto livre (`funcionario_ferias.periodo_utilizacao`), sem datas
+  computáveis.
+- Não inclui "documentos pendentes" — o módulo de Documentos (upload/
+  download) ainda não existe (ver BACKLOG.md item 5).
 
 ## Auditoria (só `admin`)
 

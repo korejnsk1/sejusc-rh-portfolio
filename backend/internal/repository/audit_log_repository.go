@@ -79,7 +79,7 @@ func (r *AuditLogRepository) List(ctx context.Context, f AuditLogFilter) ([]*mod
 		return nil, 0, fmt.Errorf("repository: contar audit_logs: %w", err)
 	}
 
-	var out []*models.AuditLog
+	out := []*models.AuditLog{} // não nil: lista vazia deve virar "[]" no JSON, nunca "null"
 	query := `
 		SELECT al.id, al.usuario_id, u.nome AS usuario_nome, al.acao, al.entidade, al.entidade_id,
 		       al.mensagem, al.dados_anteriores, al.dados_novos, al.ip_address, al.user_agent, al.created_at

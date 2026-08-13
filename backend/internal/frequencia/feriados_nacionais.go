@@ -18,20 +18,20 @@ func FeriadosNacionaisEEstaduais(ano int) []time.Time {
 	pascoa := calcularPascoa(ano)
 
 	feriados := []time.Time{
-		data(ano, 1, 1),                    // Confraternização Universal
-		pascoa.AddDate(0, 0, -48),           // Segunda-feira de Carnaval
-		pascoa.AddDate(0, 0, -47),           // Terça-feira de Carnaval
-		pascoa.AddDate(0, 0, -2),            // Sexta-feira Santa
-		pascoa.AddDate(0, 0, 60),            // Corpus Christi
-		data(ano, 4, 21),                    // Tiradentes
-		data(ano, 5, 1),                     // Dia do Trabalho
-		data(ano, 9, 5),                     // Elevação do Amazonas à categoria de província (estadual)
-		data(ano, 9, 7),                     // Independência do Brasil
-		data(ano, 10, 12),                   // Nossa Senhora Aparecida
-		data(ano, 11, 2),                    // Finados
-		data(ano, 11, 15),                   // Proclamação da República
-		data(ano, 11, 20),                   // Dia Nacional de Zumbi e da Consciência Negra
-		data(ano, 12, 25),                   // Natal
+		data(ano, 1, 1),           // Confraternização Universal
+		pascoa.AddDate(0, 0, -48), // Segunda-feira de Carnaval
+		pascoa.AddDate(0, 0, -47), // Terça-feira de Carnaval
+		pascoa.AddDate(0, 0, -2),  // Sexta-feira Santa
+		pascoa.AddDate(0, 0, 60),  // Corpus Christi
+		data(ano, 4, 21),          // Tiradentes
+		data(ano, 5, 1),           // Dia do Trabalho
+		data(ano, 9, 5),           // Elevação do Amazonas à categoria de província (estadual)
+		data(ano, 9, 7),           // Independência do Brasil
+		data(ano, 10, 12),         // Nossa Senhora Aparecida
+		data(ano, 11, 2),          // Finados
+		data(ano, 11, 15),         // Proclamação da República
+		data(ano, 11, 20),         // Dia Nacional de Zumbi e da Consciência Negra
+		data(ano, 12, 25),         // Natal
 	}
 	return feriados
 }

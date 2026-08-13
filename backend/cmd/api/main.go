@@ -22,6 +22,7 @@ import (
 	"sejuscrh-v4/backend/internal/config"
 	"sejuscrh-v4/backend/internal/crypto"
 	"sejuscrh-v4/backend/internal/database"
+	"sejuscrh-v4/backend/internal/documentos"
 	"sejuscrh-v4/backend/internal/frequencia"
 	"sejuscrh-v4/backend/internal/handlers"
 	"sejuscrh-v4/backend/internal/repository"
@@ -73,7 +74,11 @@ func run() error {
 	feriadoRepo := repository.NewFeriadoRepository(db)
 	arquivoPDFRepo := repository.NewArquivoPDFRepository(db)
 	arquivoZipRepo := repository.NewArquivoZipRepository(db)
+	dashboardRepo := repository.NewDashboardRepository(db)
+	documentoRepo := repository.NewDocumentoRepository(db)
+	buscaRepo := repository.NewBuscaRepository(db)
 	storage := frequencia.NewStorage(cfg.ArquivosDir)
+	documentoStorage := documentos.NewStorage(cfg.ArquivosDir)
 
 	if err := bootstrap.SeedInitialAdmin(context.Background(), usuarioRepo); err != nil {
 		return err
@@ -94,6 +99,9 @@ func run() error {
 		Frequencia: handlers.NewFrequenciaHandler(
 			funcionarioRepo, feriadoRepo, arquivoPDFRepo, arquivoZipRepo, storage, auditLogger,
 		),
+		Dashboard: handlers.NewDashboardHandler(dashboardRepo),
+		Documento: handlers.NewDocumentoHandler(documentoRepo, funcionarioRepo, estagiarioRepo, documentoStorage, auditLogger),
+		Busca:     handlers.NewBuscaHandler(buscaRepo),
 	}
 	router := server.NewRouter(deps)
 
