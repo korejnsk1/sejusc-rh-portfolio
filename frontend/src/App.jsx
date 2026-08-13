@@ -8,6 +8,7 @@ import { SectorsProvider } from "./context/SectorsContext"
 import { ProtectedRoute } from "./components/auth/ProtectedRoute"
 import { MainLayout } from "./layouts/MainLayout"
 import { Login } from "./pages/Login"
+import { Equipe } from "./pages/Equipe"
 import { Dashboard } from "./pages/Dashboard"
 import { Frequencia } from "./pages/Frequencia"
 import { Funcionarios } from "./pages/Funcionarios"
@@ -31,6 +32,7 @@ function App() {
                 <BrowserRouter>
                   <Routes>
                     <Route path="/login" element={<Login />} />
+                    <Route path="/equipe" element={<Equipe />} />
                     <Route element={<ProtectedRoute />}>
                       <Route element={<MainLayout />}>
                         <Route path="/" element={<Dashboard />} />
