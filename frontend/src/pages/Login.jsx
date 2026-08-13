@@ -10,7 +10,7 @@ import { maskCPF, onlyDigits } from "../lib/masks"
 const LOGIN_FIELD_WRAP =
   "flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 transition-all duration-150 focus-within:border-sky-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-sky-100"
 
-const LOGIN_FIELD_LABEL = "flex-shrink-0 text-[13px] font-bold text-slate-500"
+const LOGIN_FIELD_LABEL = "w-11 flex-shrink-0 text-[13px] font-bold text-slate-500"
 
 const LOGIN_FIELD_INPUT =
   "min-w-0 flex-1 border-0 bg-transparent py-3.5 font-sans text-sm text-slate-900 outline-none placeholder:text-slate-400"

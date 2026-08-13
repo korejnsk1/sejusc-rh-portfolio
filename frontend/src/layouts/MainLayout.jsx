@@ -3,6 +3,7 @@ import { Outlet, useLocation } from "react-router-dom"
 import { Toaster } from "sonner"
 import { Sidebar } from "../components/layout/Sidebar"
 import { Header } from "../components/layout/Header"
+import { Footer } from "../components/layout/Footer"
 import { CommandPalette } from "../components/search/CommandPalette"
 
 const PAGE_TITLES = {
@@ -43,6 +44,7 @@ export function MainLayout() {
         <main key={pathname} className="animate-fade-in flex-1 overflow-y-auto p-6">
           <Outlet />
         </main>
+        <Footer />
       </div>
       <Toaster position="top-right" richColors closeButton />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
