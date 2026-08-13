@@ -50,6 +50,19 @@ pontuação (`"123.456.789-00"` ou `"12345678900"`).
 `401` se CPF/senha errados (mensagem genérica, não revela se o CPF existe),
 `403` se a conta está desativada (`ativo=false`).
 
+Depois de **5 tentativas seguidas com senha errada para o mesmo CPF**, a
+conta fica bloqueada por **15 minutos** — mesmo com a senha certa, o login
+volta `429` nesse período (`Retry-After` no header). É bloqueio por
+CONTA, independente de IP; login bem-sucedido zera a contagem. Ver
+`internal/handlers/login_lockout.go`.
+
+## Rate limiting
+
+Toda a API (não só login) é limitada por IP de origem — padrão **120
+requisições/minuto, rajada de 40** (`RATE_LIMIT_RPM`/`RATE_LIMIT_BURST`
+no `.env`). Acima disso, `429` com header `Retry-After`. Ver
+`internal/middleware/ratelimit.go`.
+
 ### `POST /api/auth/refresh` — público (valida o refresh token, não usa header)
 
 Troca um refresh token válido por um par novo (rotação — o antigo não é
