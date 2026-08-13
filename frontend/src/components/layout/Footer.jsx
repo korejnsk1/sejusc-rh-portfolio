@@ -9,7 +9,7 @@ export function Footer() {
         className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--color-text-muted)] no-underline transition-colors hover:text-sky-600"
       >
         <Code2 size={13} className="flex-shrink-0" />
-        Desenvolvido pela equipe SEJUSC-RH
+        Desenvolvido pela Gerência de Tecnologia da Informação - GTI · SEJUSC
       </Link>
     </footer>
   )
