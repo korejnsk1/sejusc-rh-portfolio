@@ -59,7 +59,7 @@ services:
     # colidir com o hub GTI, que roda no mesmo host). Ajustável via
     # FRONTEND_PORT no .env se precisar mudar por ambiente.
     ports:
-      - "${FRONTEND_PORT:-8081}:80"
+      - "${FRONTEND_PORT:-8085}:80"
     networks:
       - sejuscrh
 
