@@ -67,9 +67,6 @@ nesse refresh, sem esperar o access token antigo expirar.
 
 ### `GET /api/auth/me` — autenticado
 
-
-
-
 Retorna a conta do usuário logado (útil pra hidratar sessão após reload).
 
 ```json
