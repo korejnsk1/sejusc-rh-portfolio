@@ -110,11 +110,20 @@ export function Sidebar() {
 
   return (
     <aside
-      className={`flex h-full flex-shrink-0 flex-col gap-1 overflow-y-auto overflow-x-hidden bg-slate-900 px-2.5 pb-5 transition-[width] duration-300 ease-in-out ${
+      className={`relative flex h-full flex-shrink-0 flex-col gap-1 overflow-y-auto overflow-x-hidden bg-gradient-to-b from-slate-900 via-slate-900 to-[#050a16] px-2.5 pb-5 transition-[width] duration-300 ease-in-out ${
         showLabel ? "w-[72px] md:w-[260px] md:px-3.5" : "w-[72px] px-2.5"
       }`}
     >
-      <div>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -top-24 -left-20 -z-10 h-64 w-64 rounded-full bg-gradient-to-br from-sky-500/20 to-blue-600/10 blur-3xl"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -bottom-32 -right-20 -z-10 h-64 w-64 rounded-full bg-gradient-to-tr from-blue-600/10 to-sky-400/10 blur-3xl"
+      />
+
+      <div className="relative">
         <div className="mb-2 flex h-16 flex-shrink-0 items-center justify-center gap-2.5 border-b border-slate-800 px-2 md:justify-start">
           {showLabel ? (
             <>
