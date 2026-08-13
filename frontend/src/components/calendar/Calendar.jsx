@@ -49,13 +49,13 @@ function buildMonthGrid(year, month) {
 
 function dayClasses({ inMonth, isToday, isSelected, holiday }) {
   return [
-    "relative flex items-center justify-center rounded-lg text-sm font-medium text-[var(--color-text-h)] max-md:aspect-square",
+    "relative flex items-center justify-center rounded-xl text-sm font-medium text-[var(--color-text-h)] transition-all duration-150 max-md:aspect-square active:scale-90",
     !inMonth && "text-[var(--color-text-muted)] opacity-45",
-    isToday && !isSelected && "font-bold text-sky-800",
+    isToday && !isSelected && "font-bold text-sky-800 dark:text-sky-400",
     !isSelected && !holiday && "hover:bg-[var(--color-surface-hover)]",
     holiday && holiday.type === "feriado" && !isSelected && "bg-rose-500/10 hover:bg-rose-500/15",
     holiday && holiday.type === "facultativo" && !isSelected && "bg-amber-500/12 hover:bg-amber-500/20",
-    isSelected && "bg-sky-800 text-white hover:bg-sky-900",
+    isSelected && "bg-sky-800 text-white hover:bg-sky-900 dark:bg-sky-600 dark:hover:bg-sky-500",
   ]
     .filter(Boolean)
     .join(" ")
@@ -74,7 +74,7 @@ export function Calendar({ viewDate, onChangeViewDate, selectedDate, onSelectDat
       <div className="mb-4 flex flex-shrink-0 items-center justify-between">
         <button
           type="button"
-          className="flex h-[34px] w-[34px] items-center justify-center rounded-lg text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-h)]"
+          className="flex h-[34px] w-[34px] items-center justify-center rounded-xl text-[var(--color-text)] transition-all duration-150 hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-h)] active:scale-90"
           onClick={() => onChangeViewDate(new Date(year, month - 1, 1))}
           aria-label="Mês anterior"
         >
@@ -85,7 +85,7 @@ export function Calendar({ viewDate, onChangeViewDate, selectedDate, onSelectDat
         </span>
         <button
           type="button"
-          className="flex h-[34px] w-[34px] items-center justify-center rounded-lg text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-h)]"
+          className="flex h-[34px] w-[34px] items-center justify-center rounded-xl text-[var(--color-text)] transition-all duration-150 hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-h)] active:scale-90"
           onClick={() => onChangeViewDate(new Date(year, month + 1, 1))}
           aria-label="Próximo mês"
         >

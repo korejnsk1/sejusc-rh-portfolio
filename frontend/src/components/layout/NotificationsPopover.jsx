@@ -50,7 +50,7 @@ export function NotificationsPopover() {
       </button>
 
       {open && (
-        <div className="absolute top-[calc(100%+10px)] right-0 z-[150] w-80 overflow-hidden rounded-xl border border-[var(--color-border-light)] bg-[var(--color-surface)] shadow-[0_20px_48px_rgba(2,32,71,0.25)]">
+        <div className="animate-scale-in absolute top-[calc(100%+10px)] right-0 z-[150] w-80 overflow-hidden rounded-2xl border border-[var(--color-border-light)] bg-[var(--color-surface)] shadow-[var(--shadow-pop)]">
           <div className="border-b border-[var(--color-border-light)] px-4 py-3.5 font-heading text-sm font-bold text-[var(--color-text-h)]">
             Notificações
           </div>
@@ -58,13 +58,13 @@ export function NotificationsPopover() {
             {NOTIFICATIONS.map((notification) => (
               <div
                 key={notification.id}
-                className={`flex items-start gap-2.5 border-b border-[var(--color-border-light)] px-4 py-3 last:border-b-0 ${
-                  notification.unread ? "bg-sky-800/5" : ""
+                className={`flex items-start gap-2.5 border-b border-[var(--color-border-light)] px-4 py-3 transition-colors last:border-b-0 ${
+                  notification.unread ? "bg-sky-800/5 dark:bg-sky-400/10" : ""
                 }`}
               >
                 <span
                   className={`mt-[5px] h-[7px] w-[7px] flex-shrink-0 rounded-full ${
-                    notification.unread ? "bg-sky-700" : "bg-transparent"
+                    notification.unread ? "bg-sky-700 dark:bg-sky-400" : "bg-transparent"
                   }`}
                 />
                 <div className="flex min-w-0 flex-col gap-0.5">

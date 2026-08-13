@@ -1,4 +1,5 @@
 import { Modal } from "../ui/Modal"
+import { EMPLOYMENT_TYPE_LABELS } from "../../lib/employmentTypes"
 
 function Row({ label, value }) {
   return (
@@ -18,6 +19,10 @@ export function EmployeeRecordModal({ employee, onClose }) {
           <Row label="CPF" value={employee.cpf} />
           <Row label="Cargo" value={employee.role} />
           <Row label="Setor" value={employee.department} />
+          <Row
+            label="Tipo de vínculo"
+            value={EMPLOYMENT_TYPE_LABELS[employee.employmentType] ?? EMPLOYMENT_TYPE_LABELS.funcionario}
+          />
           <Row label="Telefone" value={employee.phone} />
           <Row label="E-mail" value={employee.email} />
           <Row label="Status" value={employee.active === false ? "Inativo" : "Ativo"} />

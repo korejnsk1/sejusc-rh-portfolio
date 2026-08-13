@@ -1,8 +1,8 @@
 const BASE =
-  "inline-flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2.5 font-heading text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+  "inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 font-heading text-sm font-semibold transition-all duration-150 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100"
 
 const VARIANTS = {
-  primary: "bg-sky-800 text-white shadow-sm shadow-sky-900/20 hover:bg-sky-900",
+  primary: "bg-sky-800 text-white shadow-sm shadow-sky-900/20 hover:bg-sky-900 dark:bg-sky-600 dark:hover:bg-sky-500",
   secondary:
     "border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-h)] hover:bg-[var(--color-surface-hover)]",
   danger: "bg-rose-600 text-white hover:bg-rose-700",

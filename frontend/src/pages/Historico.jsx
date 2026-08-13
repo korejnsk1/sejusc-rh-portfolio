@@ -1,16 +1,33 @@
-import { CalendarCheck, CalendarDays, KeyRound, LogIn, LogOut, UserCog, UserMinus, UserPlus } from "lucide-react"
+import {
+  Building2,
+  CalendarCheck,
+  CalendarDays,
+  KeyRound,
+  LogIn,
+  LogOut,
+  UserCog,
+  UserMinus,
+  UserPlus,
+} from "lucide-react"
 import { Card } from "../components/ui/Card"
 import { useHistory } from "../context/HistoryContext"
 import { formatRelativeTime } from "../lib/formatRelativeTime"
-import { PLACEHOLDER_TEXT } from "../styles/uiClasses"
+import {
+  PLACEHOLDER_TEXT,
+  STATUS_BADGE_SUCCESS,
+  STATUS_BADGE_WARNING,
+  STATUS_BADGE_DANGER,
+  STATUS_BADGE_INFO,
+  STATUS_BADGE_SECONDARY,
+} from "../styles/uiClasses"
 
 const TONE_CLASSES = {
-  success: "bg-emerald-500/12 text-emerald-600",
-  warning: "bg-amber-500/12 text-amber-600",
-  danger: "bg-rose-500/10 text-rose-600",
-  info: "bg-blue-500/12 text-blue-600",
+  success: STATUS_BADGE_SUCCESS,
+  warning: STATUS_BADGE_WARNING,
+  danger: STATUS_BADGE_DANGER,
+  info: STATUS_BADGE_INFO,
   muted: "bg-[var(--color-surface-alt)] text-[var(--color-text-muted)]",
-  secondary: "bg-sky-800/10 text-sky-800",
+  secondary: STATUS_BADGE_SECONDARY,
 }
 
 const TYPE_META = {
@@ -20,8 +37,10 @@ const TYPE_META = {
   login: { icon: LogIn, tone: "info" },
   logout: { icon: LogOut, tone: "muted" },
   access_recovery: { icon: KeyRound, tone: "warning" },
+  password_reset: { icon: KeyRound, tone: "success" },
   frequency: { icon: CalendarCheck, tone: "secondary" },
   holiday: { icon: CalendarDays, tone: "secondary" },
+  sector_added: { icon: Building2, tone: "success" },
 }
 
 export function Historico() {

@@ -13,10 +13,10 @@ function readStoredUser() {
   }
 }
 
-function pickDemoName(cpf) {
+function pickDemoEmployee(cpf) {
   const digits = cpf.replace(/\D/g, "")
   const sum = digits.split("").reduce((acc, digit) => acc + Number(digit), 0)
-  return seedEmployees[sum % seedEmployees.length].name
+  return seedEmployees[sum % seedEmployees.length]
 }
 
 export function AuthProvider({ children }) {
@@ -25,7 +25,8 @@ export function AuthProvider({ children }) {
   const login = useCallback((cpf) => {
     return new Promise((resolve) => {
       setTimeout(() => {
-        const nextUser = { cpf, name: pickDemoName(cpf) }
+        const employee = pickDemoEmployee(cpf)
+        const nextUser = { cpf, name: employee.name, id: employee.id }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser))
         setUser(nextUser)
         resolve(nextUser)

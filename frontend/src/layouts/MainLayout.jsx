@@ -12,6 +12,7 @@ const PAGE_TITLES = {
   "/calendario": "Calendário",
   "/historico": "Histórico",
   "/administracao/usuarios": "Gerenciamento de Usuários",
+  "/administracao/setores": "Setores",
   "/administracao/senhas": "Redefinições de Senha",
   "/administracao/auditoria": "Auditoria",
   "/administracao/configuracoes": "Configuração",
@@ -39,7 +40,7 @@ export function MainLayout() {
       <Sidebar />
       <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
         <Header title={title} onOpenSearch={() => setPaletteOpen(true)} />
-        <main className="flex-1 overflow-y-auto p-6">
+        <main key={pathname} className="animate-fade-in flex-1 overflow-y-auto p-6">
           <Outlet />
         </main>
       </div>

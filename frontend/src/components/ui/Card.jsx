@@ -1,8 +1,9 @@
-export function Card({ title, description, actions, children, className }) {
+export function Card({ title, description, actions, children, className, fill = false }) {
   return (
     <section
       className={[
-        "flex h-full flex-col rounded-2xl border border-[var(--color-border-light)] bg-[var(--color-surface)] p-5 shadow-[0_10px_30px_-18px_rgba(2,32,71,0.35)] sm:p-6",
+        fill ? "flex h-full flex-col" : "",
+        "rounded-2xl border border-[var(--color-border-light)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)] sm:p-6",
         className,
       ]
         .filter(Boolean)
@@ -19,7 +20,7 @@ export function Card({ title, description, actions, children, className }) {
           {actions && <div className="flex flex-shrink-0 items-center gap-2">{actions}</div>}
         </div>
       )}
-      <div className="min-h-0 flex-1">{children}</div>
+      <div className={fill ? "min-h-0 flex-1" : ""}>{children}</div>
     </section>
   )
 }

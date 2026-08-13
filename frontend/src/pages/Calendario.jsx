@@ -103,7 +103,7 @@ export function Calendario() {
   return (
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
-        <Card title="Feriado" description="Selecione uma data no calendário para editar.">
+        <Card fill title="Feriado" description="Selecione uma data no calendário para editar.">
           <form className="flex h-full flex-col gap-4" onSubmit={handleSave}>
             <label className={FIELD_LABEL}>
               <span>Data do feriado</span>
@@ -158,7 +158,7 @@ export function Calendario() {
           </form>
         </Card>
 
-        <Card title="Calendário" description="Feriados e pontos facultativos.">
+        <Card fill title="Calendário" description="Feriados e pontos facultativos.">
           <div className="flex h-full flex-col">
             <Calendar
               className="min-h-0 flex-1"

@@ -7,6 +7,7 @@ export const seedEmployees = [
     department: "Recursos Humanos",
     phone: "(21) 98888-1234",
     email: "ana.souza@sejusc.rj.gov.br",
+    employmentType: "funcionario",
   },
   {
     id: 2,
@@ -16,6 +17,7 @@ export const seedEmployees = [
     department: "Jurídico",
     phone: "(21) 97777-2345",
     email: "carlos.lima@sejusc.rj.gov.br",
+    employmentType: "funcionario",
   },
   {
     id: 3,
@@ -25,6 +27,7 @@ export const seedEmployees = [
     department: "Atendimento ao Público",
     phone: "(21) 96666-3456",
     email: "fernanda.oliveira@sejusc.rj.gov.br",
+    employmentType: "funcionario",
   },
   {
     id: 4,
@@ -34,6 +37,7 @@ export const seedEmployees = [
     department: "Tecnologia da Informação",
     phone: "(21) 95555-4567",
     email: "joao.santos@sejusc.rj.gov.br",
+    employmentType: "funcionario",
   },
   {
     id: 5,
@@ -43,6 +47,7 @@ export const seedEmployees = [
     department: "Assistência Social",
     phone: "(21) 94444-5678",
     email: "juliana.costa@sejusc.rj.gov.br",
+    employmentType: "funcionario",
   },
   {
     id: 6,
@@ -52,6 +57,7 @@ export const seedEmployees = [
     department: "Financeiro",
     phone: "(21) 93333-6789",
     email: "marcos.rocha@sejusc.rj.gov.br",
+    employmentType: "funcionario",
   },
   {
     id: 7,
@@ -61,15 +67,17 @@ export const seedEmployees = [
     department: "Recursos Humanos",
     phone: "(21) 92222-7890",
     email: "patricia.almeida@sejusc.rj.gov.br",
+    employmentType: "funcionario",
   },
   {
     id: 8,
     name: "Rafael Nascimento",
     cpf: "890.123.456-78",
-    role: "Auxiliar Administrativo",
+    role: "Estagiário de Atendimento",
     department: "Atendimento ao Público",
     phone: "(21) 91111-8901",
     email: "rafael.nascimento@sejusc.rj.gov.br",
+    employmentType: "estagiario",
   },
   {
     id: 9,
@@ -79,14 +87,16 @@ export const seedEmployees = [
     department: "Jurídico",
     phone: "(21) 90000-9012",
     email: "camila.ferreira@sejusc.rj.gov.br",
+    employmentType: "funcionario",
   },
   {
     id: 10,
     name: "Bruno Henrique Silva",
     cpf: "012.345.678-90",
-    role: "Analista de Sistemas",
+    role: "Estagiário de TI",
     department: "Tecnologia da Informação",
     phone: "(21) 98123-0123",
     email: "bruno.silva@sejusc.rj.gov.br",
+    employmentType: "estagiario",
   },
 ]

@@ -21,7 +21,7 @@ export function EmployeesProvider({ children }) {
   }, [employees])
 
   const addEmployee = useCallback((data) => {
-    setEmployees((prev) => [...prev, { id: Date.now(), active: true, ...data }])
+    setEmployees((prev) => [...prev, { id: Date.now(), active: true, employmentType: "funcionario", ...data }])
   }, [])
 
   const updateEmployee = useCallback((id, data) => {

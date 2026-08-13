@@ -1,14 +1,30 @@
+import { useState } from "react"
 import { toast } from "sonner"
 import { KeyRound } from "lucide-react"
 import { Card } from "../../components/ui/Card"
 import { Button } from "../../components/ui/Button"
+import { ResetPasswordModal } from "../../components/admin/ResetPasswordModal"
 import { useHistory } from "../../context/HistoryContext"
+import { useAuth } from "../../context/AuthContext"
 import { formatRelativeTime } from "../../lib/formatRelativeTime"
 import { PLACEHOLDER_TEXT } from "../../styles/uiClasses"
 
 export function PasswordResets() {
-  const { events } = useHistory()
+  const { events, logEvent } = useHistory()
+  const { user } = useAuth()
+  const [selectedRequest, setSelectedRequest] = useState(null)
   const resets = events.filter((event) => event.type === "access_recovery")
+
+  function handleConfirmReset(request) {
+    logEvent({
+      type: "password_reset",
+      title: "Senha redefinida",
+      description: `Nova senha temporária gerada para ${request.actor}.`,
+      actor: user?.name ?? "Sistema",
+    })
+    toast.success(`Senha de ${request.actor} redefinida com sucesso.`)
+    setSelectedRequest(null)
+  }
 
   return (
     <Card
@@ -30,17 +46,19 @@ export function PasswordResets() {
                   {reset.description} · {formatRelativeTime(reset.timestamp)}
                 </span>
               </div>
-              <Button
-                variant="secondary"
-                icon={KeyRound}
-                onClick={() => toast.success(`Link de redefinição reenviado para ${reset.actor}.`)}
-              >
-                Reenviar link
+              <Button variant="secondary" icon={KeyRound} onClick={() => setSelectedRequest(reset)}>
+                Redefinir senha
               </Button>
             </div>
           ))}
         </div>
       )}
+
+      <ResetPasswordModal
+        request={selectedRequest}
+        onClose={() => setSelectedRequest(null)}
+        onConfirm={handleConfirmReset}
+      />
     </Card>
   )
 }

@@ -14,7 +14,7 @@ export function Header({ title, onOpenSearch }) {
         <button
           type="button"
           onClick={onOpenSearch}
-          className="flex w-full max-w-[360px] items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-3 py-2 text-left text-[13px] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]"
+          className="flex w-full max-w-[360px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-3 py-2 text-left text-[13px] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]"
         >
           <Search size={16} />
           <span className="flex-1 truncate">Buscar funcionário</span>

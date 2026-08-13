@@ -4,6 +4,7 @@ import { AuthProvider } from "./context/AuthContext"
 import { EmployeesProvider } from "./context/EmployeesContext"
 import { HistoryProvider } from "./context/HistoryContext"
 import { HolidaysProvider } from "./context/HolidaysContext"
+import { SectorsProvider } from "./context/SectorsContext"
 import { ProtectedRoute } from "./components/auth/ProtectedRoute"
 import { MainLayout } from "./layouts/MainLayout"
 import { Login } from "./pages/Login"
@@ -16,6 +17,7 @@ import { UsersManagement } from "./pages/admin/UsersManagement"
 import { PasswordResets } from "./pages/admin/PasswordResets"
 import { Auditoria } from "./pages/admin/Auditoria"
 import { Configuracoes } from "./pages/admin/Configuracoes"
+import { Setores } from "./pages/admin/Setores"
 import { NotFound } from "./pages/NotFound"
 
 function App() {
@@ -25,25 +27,28 @@ function App() {
         <EmployeesProvider>
           <HistoryProvider>
             <HolidaysProvider>
-              <BrowserRouter>
-                <Routes>
-                  <Route path="/login" element={<Login />} />
-                  <Route element={<ProtectedRoute />}>
-                    <Route element={<MainLayout />}>
-                      <Route path="/" element={<Dashboard />} />
-                      <Route path="/frequencia" element={<Frequencia />} />
-                      <Route path="/funcionarios" element={<Funcionarios />} />
-                      <Route path="/calendario" element={<Calendario />} />
-                      <Route path="/historico" element={<Historico />} />
-                      <Route path="/administracao/usuarios" element={<UsersManagement />} />
-                      <Route path="/administracao/senhas" element={<PasswordResets />} />
-                      <Route path="/administracao/auditoria" element={<Auditoria />} />
-                      <Route path="/administracao/configuracoes" element={<Configuracoes />} />
-                      <Route path="*" element={<NotFound />} />
+              <SectorsProvider>
+                <BrowserRouter>
+                  <Routes>
+                    <Route path="/login" element={<Login />} />
+                    <Route element={<ProtectedRoute />}>
+                      <Route element={<MainLayout />}>
+                        <Route path="/" element={<Dashboard />} />
+                        <Route path="/frequencia" element={<Frequencia />} />
+                        <Route path="/funcionarios" element={<Funcionarios />} />
+                        <Route path="/calendario" element={<Calendario />} />
+                        <Route path="/historico" element={<Historico />} />
+                        <Route path="/administracao/usuarios" element={<UsersManagement />} />
+                        <Route path="/administracao/senhas" element={<PasswordResets />} />
+                        <Route path="/administracao/auditoria" element={<Auditoria />} />
+                        <Route path="/administracao/configuracoes" element={<Configuracoes />} />
+                        <Route path="/administracao/setores" element={<Setores />} />
+                        <Route path="*" element={<NotFound />} />
+                      </Route>
                     </Route>
-                  </Route>
-                </Routes>
-              </BrowserRouter>
+                  </Routes>
+                </BrowserRouter>
+              </SectorsProvider>
             </HolidaysProvider>
           </HistoryProvider>
         </EmployeesProvider>

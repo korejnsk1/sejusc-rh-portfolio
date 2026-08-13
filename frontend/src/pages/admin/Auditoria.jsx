@@ -8,8 +8,10 @@ const TYPE_LABELS = {
   login: "Login",
   logout: "Logout",
   access_recovery: "Recuperação de acesso",
+  password_reset: "Senha redefinida",
   frequency: "Frequência",
   holiday: "Feriado",
+  sector_added: "Setor cadastrado",
 }
 
 export function Auditoria() {
@@ -17,7 +19,7 @@ export function Auditoria() {
 
   return (
     <Card title="Auditoria" description="Registro técnico de todas as ações realizadas no sistema.">
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto rounded-2xl border border-[var(--color-border-light)]">
         <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr>

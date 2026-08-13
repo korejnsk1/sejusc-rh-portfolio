@@ -56,11 +56,11 @@ export function CommandPalette({ open, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-[200] flex items-start justify-center bg-slate-900/55 px-6 pt-[12vh] pb-6"
+      className="animate-fade-in fixed inset-0 z-[200] flex items-start justify-center bg-slate-950/60 px-6 pt-[12vh] pb-6 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[560px] overflow-hidden rounded-2xl border border-[var(--color-border-light)] bg-[var(--color-surface)] shadow-[0_20px_48px_rgba(2,32,71,0.35)]"
+        className="animate-scale-in w-full max-w-[560px] overflow-hidden rounded-3xl border border-[var(--color-border-light)] bg-[var(--color-surface)] shadow-[var(--shadow-pop)]"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
@@ -89,13 +89,13 @@ export function CommandPalette({ open, onClose }) {
               <button
                 type="button"
                 key={employee.id}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-sky-800/10 ${
-                  index === activeIndex ? "bg-sky-800/10" : ""
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-sky-800/10 dark:hover:bg-sky-400/10 ${
+                  index === activeIndex ? "bg-sky-800/10 dark:bg-sky-400/10" : ""
                 }`}
                 onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => handleSelect(employee)}
               >
-                <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--color-surface-alt)] text-sky-800">
+                <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--color-surface-alt)] text-sky-800 dark:text-sky-400">
                   <User size={16} />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col leading-tight">

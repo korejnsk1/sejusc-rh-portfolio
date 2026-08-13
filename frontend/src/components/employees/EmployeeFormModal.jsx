@@ -2,16 +2,28 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Modal } from "../ui/Modal"
 import { Button } from "../ui/Button"
+import { RadioGroup } from "../ui/RadioGroup"
 import { useEmployees } from "../../context/EmployeesContext"
+import { useSectors } from "../../context/SectorsContext"
 import { useAuth } from "../../context/AuthContext"
 import { useHistory } from "../../context/HistoryContext"
 import { maskCPF, maskPhone, onlyDigits } from "../../lib/masks"
+import { EMPLOYMENT_TYPE_OPTIONS } from "../../lib/employmentTypes"
 import { FIELD_LABEL, FIELD_WRAP, FIELD_INPUT } from "../../styles/uiClasses"
 
-const initialState = { name: "", cpf: "", role: "", department: "", phone: "", email: "" }
+const initialState = {
+  name: "",
+  cpf: "",
+  role: "",
+  department: "",
+  phone: "",
+  email: "",
+  employmentType: "funcionario",
+}
 
 export function EmployeeFormModal({ open, onClose, employee }) {
   const { addEmployee, updateEmployee } = useEmployees()
+  const { sectors } = useSectors()
   const { user } = useAuth()
   const { logEvent } = useHistory()
   const [form, setForm] = useState(initialState)
@@ -30,6 +42,7 @@ export function EmployeeFormModal({ open, onClose, employee }) {
             department: employee.department,
             phone: employee.phone,
             email: employee.email,
+            employmentType: employee.employmentType ?? "funcionario",
           }
         : initialState
     )
@@ -144,14 +157,30 @@ export function EmployeeFormModal({ open, onClose, employee }) {
             <div className={FIELD_WRAP}>
               <input
                 type="text"
-                placeholder="Ex: Recursos Humanos"
+                list="department-sectors"
+                placeholder="Ex: SEDCA/UIP"
                 value={form.department}
                 onChange={update("department")}
                 className={FIELD_INPUT}
               />
+              <datalist id="department-sectors">
+                {sectors.map((sector) => (
+                  <option key={sector} value={sector} />
+                ))}
+              </datalist>
             </div>
           </label>
         </div>
+
+        <label className={FIELD_LABEL}>
+          <span>Tipo de vínculo</span>
+          <RadioGroup
+            name="employmentType"
+            options={EMPLOYMENT_TYPE_OPTIONS}
+            value={form.employmentType}
+            onChange={(value) => setForm((f) => ({ ...f, employmentType: value }))}
+          />
+        </label>
 
         <label className={FIELD_LABEL}>
           <span>E-mail</span>
