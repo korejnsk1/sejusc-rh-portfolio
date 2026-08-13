@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom"
+import { Toaster } from "sonner"
 import { ThemeProvider } from "./context/ThemeContext"
 import { AuthProvider } from "./context/AuthContext"
 import { EmployeesProvider } from "./context/EmployeesContext"
@@ -49,6 +50,7 @@ function App() {
                       </Route>
                     </Route>
                   </Routes>
+                  <Toaster position="top-right" richColors closeButton />
                 </BrowserRouter>
               </SectorsProvider>
             </HolidaysProvider>
