@@ -141,18 +141,23 @@ func (h *UsuarioHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateUsuarioRequest struct {
+	Nome  string      `json:"nome"`
+	Cargo *string     `json:"cargo,omitempty"`
 	Role  models.Role `json:"role"`
 	Ativo bool        `json:"ativo"`
 }
 
-// UpdateRoleStatus troca papel e/ou status ativo de uma conta. Duas
-// travas de segurança, checadas nesta ordem:
+// Update altera nome, cargo, papel e status ativo de uma conta —
+// substituição completa desses campos (mesmo padrão de PUT usado em
+// funcionários/estagiários: manda o objeto inteiro, não um patch
+// parcial). Nunca troca CPF nem senha (ver ResetPassword). Duas travas
+// de segurança, checadas nesta ordem:
 //  1. o admin não pode alterar a própria conta por aqui (evita se
 //     rebaixar/desativar sem querer e ficar trancado fora da gestão de
 //     usuários);
 //  2. o último admin ativo do sistema não pode ser rebaixado nem
 //     desativado (senão ninguém mais consegue gerenciar contas).
-func (h *UsuarioHandler) UpdateRoleStatus(w http.ResponseWriter, r *http.Request) {
+func (h *UsuarioHandler) Update(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, "id inválido")
@@ -175,6 +180,10 @@ func (h *UsuarioHandler) UpdateRoleStatus(w http.ResponseWriter, r *http.Request
 	var req updateUsuarioRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, http.StatusBadRequest, "corpo da requisição inválido")
+		return
+	}
+	if req.Nome == "" {
+		response.Error(w, http.StatusBadRequest, "nome é obrigatório")
 		return
 	}
 	if !isValidRole(req.Role) {
@@ -205,12 +214,12 @@ func (h *UsuarioHandler) UpdateRoleStatus(w http.ResponseWriter, r *http.Request
 		}
 	}
 
-	if err := h.repo.UpdateRoleStatus(r.Context(), id, req.Role, req.Ativo); err != nil {
+	if err := h.repo.Update(r.Context(), id, req.Nome, req.Cargo, req.Role, req.Ativo); err != nil {
 		response.ServerError(w, r, err, "erro ao atualizar usuário")
 		return
 	}
 	h.audit.Log(r, "trocar_papel", "usuario", &id,
-		fmt.Sprintf("%s: papel %s → %s, ativo %v → %v", alvo.Matricula, alvo.Role, req.Role, alvo.Ativo, req.Ativo), nil)
+		fmt.Sprintf("%s: nome %q → %q, papel %s → %s, ativo %v → %v", alvo.Matricula, alvo.Nome, req.Nome, alvo.Role, req.Role, alvo.Ativo, req.Ativo), nil)
 	response.JSON(w, http.StatusOK, map[string]string{"status": "atualizado"})
 }
 

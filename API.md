@@ -110,6 +110,27 @@ senha inicial foi comunicada pelo admin fora do sistema).
 ```
 `401` se `senha_atual` estiver errada.
 
+### `POST /api/auth/logout` — autenticado
+
+Revoga todas as sessões do usuário: qualquer refresh token emitido antes
+desta chamada deixa de funcionar (`401 "sessão encerrada"` no próximo
+`/api/auth/refresh`), mesmo que ainda não tenha expirado. O access token
+em uso continua válido até expirar sozinho (até 15min) — o frontend deve
+descartar o token localmente também, não depender só disso.
+
+```json
+{ "data": { "status": "sessão encerrada" } }
+```
+
+### `POST /api/auth/aceitar-termo` — autenticado
+
+Marca `termo_aceito=true` e `data_termo_aceito=agora` pra o usuário
+logado. Sem corpo de requisição.
+
+```json
+{ "data": { "status": "termo aceito" } }
+```
+
 ## Papéis (RBAC)
 
 | Papel | Lê tudo | Cria/edita/desliga (funcionários, estagiários, sub-recursos) | Gerencia usuários |
@@ -356,7 +377,7 @@ mês/ano atuais do servidor.
 |---|---|
 | `GET /api/usuarios` (`?role=admin\|rh\|secretaria`, `?ativo=true\|false`) | lista todas as contas |
 | `POST /api/usuarios` | cria conta — ver corpo abaixo |
-| `PUT /api/usuarios/{id}` | `{"role": "...", "ativo": true}` — troca papel/status |
+| `PUT /api/usuarios/{id}` | `{"nome": "...", "cargo": "...", "role": "...", "ativo": true}` — substituição completa desses 4 campos (não é patch parcial: manda todos de volta, `nome` é obrigatório). Nunca troca CPF nem senha |
 | `POST /api/usuarios/{id}/resetar-senha` | `{"senha_temporaria": "..."}` — força troca no próximo login |
 
 ```json

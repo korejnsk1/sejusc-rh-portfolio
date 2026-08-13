@@ -41,7 +41,16 @@ type testApp struct {
 	estagiarios  *repository.EstagiarioRepository
 }
 
+// newTestApp monta a app de teste com rate limit generoso (não deveria
+// interferir em nenhum teste funcional). Testes que precisam verificar o
+// rate limit em si usam newTestAppComRateLimit com um limite apertado de
+// propósito — ver ratelimit_login_lockout_test.go.
 func newTestApp(t *testing.T) *testApp {
+	t.Helper()
+	return newTestAppComRateLimit(t, 10000, 1000)
+}
+
+func newTestAppComRateLimit(t *testing.T, requestsPerMinute, burst int) *testApp {
 	t.Helper()
 	db := testsupport.DB(t)
 	testsupport.Reset(t, db)
@@ -67,10 +76,12 @@ func newTestApp(t *testing.T) *testApp {
 	documentoStorage := documentos.NewStorage(t.TempDir())
 
 	cfg := &config.Config{
-		JWTSecret:          testsupport.JWTSecret(),
-		JWTAccessTTL:       15 * time.Minute,
-		JWTRefreshTTL:      7 * 24 * time.Hour,
-		CORSAllowedOrigins: []string{"http://localhost"},
+		JWTSecret:                  testsupport.JWTSecret(),
+		JWTAccessTTL:               15 * time.Minute,
+		JWTRefreshTTL:              7 * 24 * time.Hour,
+		CORSAllowedOrigins:         []string{"http://localhost"},
+		RateLimitRequestsPerMinute: requestsPerMinute,
+		RateLimitBurst:             burst,
 	}
 
 	deps := Dependencies{

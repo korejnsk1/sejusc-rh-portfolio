@@ -24,10 +24,14 @@ type AuthHandler struct {
 	jwtSecret  []byte
 	accessTTL  time.Duration
 	refreshTTL time.Duration
+	lockout    *loginLockout
 }
 
 func NewAuthHandler(usuarios *repository.UsuarioRepository, auditLogger *audit.Logger, jwtSecret []byte, accessTTL, refreshTTL time.Duration) *AuthHandler {
-	return &AuthHandler{usuarios: usuarios, audit: auditLogger, jwtSecret: jwtSecret, accessTTL: accessTTL, refreshTTL: refreshTTL}
+	return &AuthHandler{
+		usuarios: usuarios, audit: auditLogger, jwtSecret: jwtSecret,
+		accessTTL: accessTTL, refreshTTL: refreshTTL, lockout: newLoginLockout(),
+	}
 }
 
 type tokenPairResponse struct {
@@ -102,12 +106,30 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Checado ANTES de qualquer consulta ao banco ou comparação de senha —
+	// bcrypt.CompareHashAndPassword é deliberadamente lento (é o ponto:
+	// dificulta força bruta), então uma conta já bloqueada nem chega a
+	// pagar esse custo. Ver internal/handlers/login_lockout.go — bloqueio
+	// é por CONTA (CPF), não por IP; middleware.RateLimiter cobre o IP.
+	if bloqueado, restante := h.lockout.bloqueado(req.CPF); bloqueado {
+		h.audit.LogUsuario(r, nil, "login_falhou", "sessao", nil, "tentativa durante bloqueio por excesso de falhas")
+		w.Header().Set("Retry-After", fmt.Sprintf("%d", int(restante.Seconds())))
+		response.Error(w, http.StatusTooManyRequests, fmt.Sprintf(
+			"conta temporariamente bloqueada por excesso de tentativas — tente novamente em %d minuto(s)",
+			int(restante.Minutes())+1,
+		))
+		return
+	}
+
 	usuario, err := h.usuarios.FindByCPF(r.Context(), req.CPF)
 	if errors.Is(err, repository.ErrNotFound) {
 		// Mensagem genérica de propósito: não revelar se o CPF existe. O
 		// log de auditoria fica sem usuario_id (não sabemos de quem era a
 		// tentativa) — só serve pra detectar volume anormal de tentativas
-		// por IP, ver ip_address em audit_logs.
+		// por IP, ver ip_address em audit_logs. Ainda assim conta pro
+		// bloqueio (um CPF inexistente sendo tentado repetidamente também
+		// é sinal de força bruta/enumeração).
+		h.lockout.registrarFalha(req.CPF)
 		h.audit.LogUsuario(r, nil, "login_falhou", "sessao", nil, "CPF não encontrado")
 		response.Error(w, http.StatusUnauthorized, "credenciais inválidas")
 		return
@@ -124,11 +146,13 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(usuario.PasswordHash), []byte(req.Senha)); err != nil {
+		h.lockout.registrarFalha(req.CPF)
 		h.audit.LogUsuario(r, &usuario.ID, "login_falhou", "sessao", &usuario.ID, "senha incorreta")
 		response.Error(w, http.StatusUnauthorized, "credenciais inválidas")
 		return
 	}
 
+	h.lockout.registrarSucesso(req.CPF)
 	tokens, err := h.issueTokenPair(usuario)
 	if err != nil {
 		response.ServerError(w, r, err, "erro ao gerar token")
@@ -173,6 +197,17 @@ func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusForbidden, "usuário inativo")
 		return
 	}
+	// Logout revoga sessões marcando sessoes_revogadas_em — qualquer
+	// refresh token emitido ANTES ou NO MESMO INSTANTE desse marco é
+	// recusado aqui, mesmo que a assinatura/expiração do JWT em si ainda
+	// sejam válidas (ver UsuarioRepository.Logout). "No mesmo instante"
+	// (!After, não só Before) de propósito: o `DATETIME` do MySQL só tem
+	// precisão de segundo, então um token emitido no mesmo segundo do
+	// logout deve ser tratado como revogado também — na dúvida, nega.
+	if usuario.SessoesRevogadasEm != nil && claims.IssuedAt != nil && !claims.IssuedAt.Time.After(*usuario.SessoesRevogadasEm) {
+		response.Error(w, http.StatusUnauthorized, "sessão encerrada — faça login novamente")
+		return
+	}
 
 	tokens, err := h.issueTokenPair(usuario)
 	if err != nil {
@@ -180,6 +215,52 @@ func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, tokens)
+}
+
+// Logout revoga todas as sessões do usuário autenticado — qualquer
+// refresh token emitido antes desta chamada deixa de funcionar (ver
+// Refresh acima e UsuarioRepository.Logout). O access token em uso
+// continua válido até expirar sozinho (até 15min); revogar isso também
+// exigiria checar o banco em toda requisição autenticada, não só no
+// refresh — o frontend deve descartar o access token localmente ao
+// chamar isso, não depender só do backend pra invalidar a sessão atual.
+func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	claims, ok := appmiddleware.FromContext(r.Context())
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "não autenticado")
+		return
+	}
+	if err := h.usuarios.Logout(r.Context(), claims.UserID); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "usuário não encontrado")
+			return
+		}
+		response.ServerError(w, r, err, "erro ao encerrar sessão")
+		return
+	}
+	h.audit.LogUsuario(r, &claims.UserID, "logout", "sessao", &claims.UserID, "logout — sessões revogadas")
+	response.JSON(w, http.StatusOK, map[string]string{"status": "sessão encerrada"})
+}
+
+// AceitarTermo marca o termo de uso como aceito pelo usuário autenticado
+// (termo_aceito/data_termo_aceito, colunas que já existiam no schema
+// desde o início, sem endpoint nenhum as preenchendo).
+func (h *AuthHandler) AceitarTermo(w http.ResponseWriter, r *http.Request) {
+	claims, ok := appmiddleware.FromContext(r.Context())
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "não autenticado")
+		return
+	}
+	if err := h.usuarios.AcceptTerm(r.Context(), claims.UserID); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "usuário não encontrado")
+			return
+		}
+		response.ServerError(w, r, err, "erro ao registrar aceite do termo")
+		return
+	}
+	h.audit.LogUsuario(r, &claims.UserID, "aceitar_termo", "sessao", &claims.UserID, "termo de uso aceito")
+	response.JSON(w, http.StatusOK, map[string]string{"status": "termo aceito"})
 }
 
 type changePasswordRequest struct {

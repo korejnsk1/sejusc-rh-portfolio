@@ -46,6 +46,11 @@ func NewRouter(d Dependencies) http.Handler {
 		AllowCredentials: true,
 		MaxAge:           300,
 	}))
+	// Registrado depois do CORS de propósito: CORS precisa envolver TUDO
+	// (inclusive uma resposta 429 bloqueada aqui), senão o frontend nem
+	// consegue ler o corpo do erro — o navegador barra a resposta por
+	// falta de cabeçalho CORS antes mesmo do JS tocar nela.
+	r.Use(appmiddleware.NewRateLimiter(d.Config.RateLimitRequestsPerMinute, d.Config.RateLimitBurst).Middleware)
 
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/health", d.Health.Check)
@@ -60,6 +65,8 @@ func NewRouter(d Dependencies) http.Handler {
 
 			r.Get("/auth/me", d.Auth.Me)
 			r.Put("/auth/senha", d.Auth.ChangePassword)
+			r.Post("/auth/logout", d.Auth.Logout)
+			r.Post("/auth/aceitar-termo", d.Auth.AceitarTermo)
 
 			// Métricas da tela inicial: leitura livre, nenhum campo
 			// sensível (ver models.DashboardMetricas).
@@ -120,7 +127,7 @@ func NewRouter(d Dependencies) http.Handler {
 				r.Use(appmiddleware.RequireRole(string(models.RoleAdmin)))
 				r.Get("/", d.Usuario.List)
 				r.Post("/", d.Usuario.Create)
-				r.Put("/{id}", d.Usuario.UpdateRoleStatus)
+				r.Put("/{id}", d.Usuario.Update)
 				r.Post("/{id}/resetar-senha", d.Usuario.ResetPassword)
 			})
 

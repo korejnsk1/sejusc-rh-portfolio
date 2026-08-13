@@ -51,6 +51,15 @@ type Config struct {
 	// docker-compose.yml, serviço `backend`), senão os arquivos somem
 	// toda vez que o container é recriado.
 	ArquivosDir string
+
+	// RateLimitRequestsPerMinute/RateLimitBurst configuram o limitador de
+	// taxa por IP aplicado a toda a API (ver internal/middleware.RateLimiter).
+	// Bloqueio de CONTA por tentativas de login seguidas é separado (ver
+	// internal/handlers/login_lockout.go) e não tem variável de ambiente —
+	// os limites (5 tentativas, 15min) são deliberadamente fixos, não é um
+	// parâmetro que se ajusta por ambiente do jeito que o rate limit geral é.
+	RateLimitRequestsPerMinute int
+	RateLimitBurst             int
 }
 
 // Load lê o .env (se existir) e as variáveis de ambiente, retornando uma
@@ -78,6 +87,12 @@ func Load() (*Config, error) {
 		JWTRefreshTTL: getEnvDuration("JWT_REFRESH_TTL", 7*24*time.Hour),
 
 		ArquivosDir: getEnv("ARQUIVOS_DIR", "/data/arquivos"),
+
+		// Padrão generoso o bastante pra não incomodar uso normal (uma
+		// tela carregando várias chamadas de uma vez cabe na rajada) mas
+		// suficiente pra barrar varredura/scraping automatizado.
+		RateLimitRequestsPerMinute: getEnvInt("RATE_LIMIT_RPM", 120),
+		RateLimitBurst:             getEnvInt("RATE_LIMIT_BURST", 40),
 	}
 
 	jwtSecret := os.Getenv("JWT_SECRET")

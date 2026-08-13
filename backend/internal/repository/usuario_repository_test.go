@@ -155,8 +155,8 @@ func TestUsuarioRepository_List_Filtros(t *testing.T) {
 	criar("Admin Ativo", "M1", "c1", models.RoleAdmin)
 	idRHInativo := criar("RH Inativo", "M2", "c2", models.RoleRH)
 	criar("RH Ativo", "M3", "c3", models.RoleRH)
-	if err := repo.UpdateRoleStatus(ctx, idRHInativo, models.RoleRH, false); err != nil {
-		t.Fatalf("UpdateRoleStatus: %v", err)
+	if err := repo.Update(ctx, idRHInativo, "RH Inativo", nil, models.RoleRH, false); err != nil {
+		t.Fatalf("Update: %v", err)
 	}
 
 	t.Run("sem filtro traz todos", func(t *testing.T) {
@@ -192,13 +192,40 @@ func TestUsuarioRepository_List_Filtros(t *testing.T) {
 	})
 }
 
-func TestUsuarioRepository_UpdateRoleStatus_NaoEncontrado(t *testing.T) {
+func TestUsuarioRepository_Update_NaoEncontrado(t *testing.T) {
 	db, enc, blindKey := setupTestDB(t)
 	repo := NewUsuarioRepository(db, enc, blindKey)
 
-	err := repo.UpdateRoleStatus(context.Background(), 999999, models.RoleAdmin, true)
+	err := repo.Update(context.Background(), 999999, "Fantasma", nil, models.RoleAdmin, true)
 	if !errors.Is(err, ErrNotFound) {
-		t.Errorf("UpdateRoleStatus em id inexistente: err = %v, want ErrNotFound", err)
+		t.Errorf("Update em id inexistente: err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestUsuarioRepository_Update_AlteraNomeECargo(t *testing.T) {
+	db, enc, blindKey := setupTestDB(t)
+	repo := NewUsuarioRepository(db, enc, blindKey)
+	ctx := context.Background()
+
+	id, err := repo.Create(ctx, novoUsuarioTeste("Nome Original", "M-UPD", "cpf-upd-nome", models.RoleRH))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	novoCargo := "Coordenador"
+	if err := repo.Update(ctx, id, "Nome Atualizado", &novoCargo, models.RoleRH, true); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	got, err := repo.FindByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Nome != "Nome Atualizado" {
+		t.Errorf("Nome após Update = %q, want %q", got.Nome, "Nome Atualizado")
+	}
+	if got.Cargo == nil || *got.Cargo != novoCargo {
+		t.Errorf("Cargo após Update = %v, want %q", got.Cargo, novoCargo)
 	}
 }
 
@@ -246,7 +273,7 @@ func TestUsuarioRepository_CountActiveAdmins(t *testing.T) {
 
 	// Desativar um admin deve reduzir a contagem — é exatamente essa
 	// contagem que o handler usa pra impedir desativar o último admin.
-	if err := repo.UpdateRoleStatus(ctx, idAdmin1, models.RoleAdmin, false); err != nil {
+	if err := repo.Update(ctx, idAdmin1, "Admin 1", nil, models.RoleAdmin, false); err != nil {
 		t.Fatal(err)
 	}
 	n, err = repo.CountActiveAdmins(ctx)
@@ -278,5 +305,88 @@ func TestUsuarioRepository_Count(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("Count() após 1 Create = %d, want 1", n)
+	}
+}
+
+func TestUsuarioRepository_AcceptTerm(t *testing.T) {
+	db, enc, blindKey := setupTestDB(t)
+	repo := NewUsuarioRepository(db, enc, blindKey)
+	ctx := context.Background()
+
+	id, err := repo.Create(ctx, novoUsuarioTeste("Fulano", "MAT-TERMO", "cpf-termo", models.RoleAdmin))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	antes, err := repo.FindByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if antes.TermoAceito || antes.DataTermoAceito != nil {
+		t.Fatal("termo não deveria estar aceito antes de AcceptTerm")
+	}
+
+	if err := repo.AcceptTerm(ctx, id); err != nil {
+		t.Fatalf("AcceptTerm: %v", err)
+	}
+
+	depois, err := repo.FindByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !depois.TermoAceito {
+		t.Error("TermoAceito deveria ser true após AcceptTerm")
+	}
+	if depois.DataTermoAceito == nil {
+		t.Error("DataTermoAceito deveria estar preenchido após AcceptTerm")
+	}
+}
+
+func TestUsuarioRepository_AcceptTerm_NaoEncontrado(t *testing.T) {
+	db, enc, blindKey := setupTestDB(t)
+	repo := NewUsuarioRepository(db, enc, blindKey)
+
+	if err := repo.AcceptTerm(context.Background(), 999999); !errors.Is(err, ErrNotFound) {
+		t.Errorf("AcceptTerm em id inexistente: err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestUsuarioRepository_Logout(t *testing.T) {
+	db, enc, blindKey := setupTestDB(t)
+	repo := NewUsuarioRepository(db, enc, blindKey)
+	ctx := context.Background()
+
+	id, err := repo.Create(ctx, novoUsuarioTeste("Fulano", "MAT-LOGOUT-REPO", "cpf-logout-repo", models.RoleAdmin))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	antes, err := repo.FindByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if antes.SessoesRevogadasEm != nil {
+		t.Fatal("SessoesRevogadasEm deveria começar nil")
+	}
+
+	if err := repo.Logout(ctx, id); err != nil {
+		t.Fatalf("Logout: %v", err)
+	}
+
+	depois, err := repo.FindByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if depois.SessoesRevogadasEm == nil {
+		t.Error("SessoesRevogadasEm deveria estar preenchido após Logout")
+	}
+}
+
+func TestUsuarioRepository_Logout_NaoEncontrado(t *testing.T) {
+	db, enc, blindKey := setupTestDB(t)
+	repo := NewUsuarioRepository(db, enc, blindKey)
+
+	if err := repo.Logout(context.Background(), 999999); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Logout em id inexistente: err = %v, want ErrNotFound", err)
 	}
 }
