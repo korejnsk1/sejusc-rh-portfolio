@@ -26,6 +26,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"database/sql"
 	"flag"
 	"fmt"
@@ -42,14 +43,25 @@ import (
 	"sejuscrh-v4/backend/internal/validate"
 )
 
-// senha padrão atribuída a TODOS os usuários importados. O V3 guarda a
-// senha original num formato desconhecido/curto demais para ser um hash
-// bcrypt confiável (varchar(50) — bcrypt puro já ocupa 60 caracteres), e
-// mesmo que fosse, reaproveitar credenciais reais de produção num banco
-// de teste local não é desejável. Em vez disso: todo usuário importado
-// nasce com esta senha e primeiro_acesso=1, forçando troca no primeiro
-// login (o mesmo fluxo que já existe para usuários criados pelo admin).
-const defaultImportedPassword = "Troque@Importado1"
+// O V3 guarda a senha original num formato desconhecido/curto demais
+// pra ser um hash bcrypt confiável (varchar(50) — bcrypt puro já ocupa
+// 60 caracteres), e mesmo que fosse, reaproveitar a senha antiga de uma
+// conta real não é desejável (sem saber a política de segurança/uso que
+// ela teve no sistema antigo). Em vez disso: CADA usuário importado
+// recebe uma senha temporária aleatória PRÓPRIA (nunca compartilhada
+// entre contas — ver novaSenhaHash) e primeiro_acesso=1, forçando troca
+// no primeiro login (o mesmo fluxo que já existe para usuários criados
+// pelo admin). As senhas geradas são impressas num relatório ao final,
+// pra você repassar a cada pessoa por um canal seguro — nunca gravadas
+// em arquivo nem persistidas além da saída do comando.
+const (
+	senhaGeradaTamanho = 12
+	// Sem caracteres ambíguos (0/O, 1/I/l) — mesmo cuidado do gerador de
+	// senha do frontend (frontend/src/lib/generatePassword.js), só que
+	// aqui com crypto/rand (CSPRNG) em vez de Math.random(): são
+	// credenciais reais de produção, não uma senha de teste local.
+	senhaGeradaCharset = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%"
+)
 
 func main() {
 	sourceDSN := flag.String("source-dsn", "", "DSN do MySQL de origem (V3), ex.: root:root@tcp(mysql_v3_legacy:3306)/sistema_frequenciarh?parseTime=true&charset=utf8mb4")
@@ -89,16 +101,10 @@ func main() {
 	}
 	blindKey := cfg.BlindIndexKey
 
-	senhaHash, err := bcrypt.GenerateFromPassword([]byte(defaultImportedPassword), bcrypt.DefaultCost)
-	if err != nil {
-		log.Fatalf("importv3: falha ao gerar hash da senha padrão: %v", err)
-	}
-
 	imp := &importer{
 		src:            src,
 		enc:            enc,
 		blindKey:       blindKey,
-		senhaHash:      string(senhaHash),
 		cpfHashesVisto: map[string]map[string]bool{}, // tabela -> hash -> visto
 	}
 
@@ -149,9 +155,62 @@ func main() {
 	fmt.Println("=== Importação concluída ===")
 	fmt.Printf("usuarios importados: %d\n", len(usuarioIDs))
 	fmt.Printf("funcionarios importados: %d\n", len(funcionarioIDs))
-	fmt.Println()
-	fmt.Printf("Todos os usuários importados usam a senha padrão %q e precisam trocá-la no primeiro login.\n", defaultImportedPassword)
+	imp.imprimirSenhasGeradas()
 	imp.imprimirAvisos()
+}
+
+// gerarSenhaAleatoria sorteia uma senha de senhaGeradaTamanho caracteres
+// de senhaGeradaCharset usando crypto/rand (CSPRNG) — nunca math/rand,
+// que não é seguro pra segredo nenhum.
+func gerarSenhaAleatoria() (string, error) {
+	buf := make([]byte, senhaGeradaTamanho)
+	if _, err := rand.Read(buf); err != nil {
+		return "", fmt.Errorf("gerando senha aleatória: %w", err)
+	}
+	out := make([]byte, senhaGeradaTamanho)
+	for i, b := range buf {
+		out[i] = senhaGeradaCharset[int(b)%len(senhaGeradaCharset)]
+	}
+	return string(out), nil
+}
+
+// novaSenhaHash gera uma senha aleatória própria pra este usuário,
+// registra em imp.senhasGeradas (pro relatório final) e devolve o hash
+// bcrypt pronto pra gravar em password_hash. `nome`/`matricula` só
+// identificam a linha no relatório — nunca o CPF, mesmo padrão de nunca
+// expor CPF em log/saída usado no resto do projeto.
+func (imp *importer) novaSenhaHash(nome, matricula string) (string, error) {
+	senha, err := gerarSenhaAleatoria()
+	if err != nil {
+		return "", err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(senha), bcrypt.DefaultCost)
+	if err != nil {
+		return "", fmt.Errorf("gerando hash de senha: %w", err)
+	}
+	imp.senhasGeradas = append(imp.senhasGeradas, relatorioSenha{Nome: nome, Matricula: matricula, Senha: senha})
+	return string(hash), nil
+}
+
+// relatorioSenha é uma linha do relatório final de senhas geradas —
+// nunca inclui CPF de propósito.
+type relatorioSenha struct {
+	Nome      string
+	Matricula string
+	Senha     string
+}
+
+func (imp *importer) imprimirSenhasGeradas() {
+	if len(imp.senhasGeradas) == 0 {
+		return
+	}
+	fmt.Println()
+	fmt.Println("=== Senhas temporárias geradas (repasse por canal seguro — cada uma força troca no primeiro login) ===")
+	for _, s := range imp.senhasGeradas {
+		fmt.Printf("%-40s %-20s %s\n", s.Nome, s.Matricula, s.Senha)
+	}
+	fmt.Println()
+	fmt.Println("Esta lista NÃO fica salva em nenhum arquivo — copie agora, distribua com segurança, e não deixe este terminal com o histórico exposto.")
 }
 
 // guardDestinoVazio evita reimportar em cima de dados já existentes por
@@ -174,8 +233,11 @@ type importer struct {
 	src *sqlx.DB
 	enc *crypto.Encryptor
 
-	blindKey  []byte
-	senhaHash string
+	blindKey []byte
+
+	// senhasGeradas acumula uma linha por usuário importado, pro
+	// relatório final (ver novaSenhaHash/imprimirSenhasGeradas).
+	senhasGeradas []relatorioSenha
 
 	// cpfHashesVisto rastreia hashes de CPF já usados por tabela, para não
 	// violar a UNIQUE KEY em cpf_hash quando o V3 tem CPFs duplicados ou

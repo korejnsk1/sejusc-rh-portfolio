@@ -67,16 +67,21 @@ func (imp *importer) importUsuarios(tx *sqlx.Tx) (map[int64]bool, error) {
 		if err != nil {
 			return nil, err
 		}
+		matricula := normalizarMatricula(v.ID, v.Matricula)
+		senhaHash, err := imp.novaSenhaHash(v.Nome, matricula)
+		if err != nil {
+			return nil, fmt.Errorf("gerando senha de usuario#%d: %w", v.ID, err)
+		}
 		alvo := usuarioAlvo{
 			ID:              v.ID,
 			Nome:            v.Nome,
-			Matricula:       normalizarMatricula(v.ID, v.Matricula),
-			PasswordHash:    imp.senhaHash,
+			Matricula:       matricula,
+			PasswordHash:    senhaHash,
 			Role:            mapRoleUsuario(v.Role),
 			Cargo:           nullStrPtr(v.Cargo),
 			CPFEnc:          cpfEnc,
 			CPFHash:         cpfHash,
-			PrimeiroAcesso:  true, // sempre força troca de senha — ver defaultImportedPassword
+			PrimeiroAcesso:  true, // sempre força troca de senha — ver novaSenhaHash
 			TermoAceito:     v.Termo != 0,
 			DataTermoAceito: nullTimePtr(v.DataTermoAceito),
 			Ativo:           true,
