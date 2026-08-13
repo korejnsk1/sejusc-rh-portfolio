@@ -3,21 +3,28 @@ import { toast } from "sonner"
 import { Eye, EyeOff } from "lucide-react"
 import { Modal } from "../ui/Modal"
 import { Button } from "../ui/Button"
-import { useEmployees } from "../../context/EmployeesContext"
 import { useHistory } from "../../context/HistoryContext"
 import { useAuth } from "../../context/AuthContext"
+import { usuariosApi } from "../../lib/usuariosApi"
 import { maskCPF, onlyDigits } from "../../lib/masks"
 import { FIELD_LABEL, FIELD_WRAP, FIELD_INPUT, FIELD_TOGGLE } from "../../styles/uiClasses"
 
-const initialState = { name: "", cpf: "", password: "", confirmPassword: "" }
+const ROLES = [
+  { value: "admin", label: "Administrador" },
+  { value: "rh", label: "RH" },
+  { value: "secretaria", label: "Secretaria (somente leitura)" },
+]
+
+const initialState = { nome: "", matricula: "", cpf: "", cargo: "", role: "", senha: "", confirmSenha: "" }
 
 export function AddUserModal({ open, onClose }) {
-  const { employees, addEmployee } = useEmployees()
   const { logEvent } = useHistory()
   const { user } = useAuth()
   const [form, setForm] = useState(initialState)
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
+
+  const isAdmin = user?.role === "admin"
 
   function handleClose() {
     setForm(initialState)
@@ -28,48 +35,59 @@ export function AddUserModal({ open, onClose }) {
   async function handleSubmit(event) {
     event.preventDefault()
 
+    if (!isAdmin) {
+      toast.error("Apenas administradores podem cadastrar usuários.")
+      return
+    }
+
+    const nome = form.nome.trim()
+    const matricula = form.matricula.trim()
     const cpfDigits = onlyDigits(form.cpf)
 
-    if (!form.name.trim() || cpfDigits.length !== 11) {
-      toast.error("Preencha nome completo e CPF válidos.")
+    if (!nome || !matricula) {
+      toast.error("Preencha nome completo e matrícula.")
       return
     }
-    if (form.password.length < 6) {
-      toast.error("A senha deve ter ao menos 6 caracteres.")
+    if (cpfDigits.length !== 11) {
+      toast.error("Informe um CPF válido.")
       return
     }
-    if (form.password !== form.confirmPassword) {
+    if (!form.role) {
+      toast.error("Selecione o papel do usuário.")
+      return
+    }
+    if (form.senha.length < 8) {
+      toast.error("A senha deve ter ao menos 8 caracteres.")
+      return
+    }
+    if (form.senha !== form.confirmSenha) {
       toast.error("As senhas não coincidem.")
-      return
-    }
-    if (employees.some((employee) => onlyDigits(employee.cpf) === cpfDigits)) {
-      toast.error("Já existe um usuário cadastrado com esse CPF.")
       return
     }
 
     setLoading(true)
-    await new Promise((resolve) => setTimeout(resolve, 500))
-
-    addEmployee({
-      name: form.name.trim(),
-      cpf: form.cpf,
-      password: form.password,
-      role: "",
-      department: "",
-      phone: "",
-      email: "",
-      employmentType: "funcionario",
-    })
-    logEvent({
-      type: "employee_added",
-      title: "Novo usuário cadastrado",
-      description: `${form.name.trim()} recebeu acesso ao sistema.`,
-      actor: user?.name ?? "Sistema",
-    })
-
-    setLoading(false)
-    toast.success(`${form.name.trim()} cadastrado(a) com sucesso.`)
-    handleClose()
+    try {
+      await usuariosApi.create({
+        nome,
+        matricula,
+        senha: form.senha,
+        role: form.role,
+        cargo: form.cargo.trim() || undefined,
+        cpf: form.cpf,
+      })
+      logEvent({
+        type: "user_added",
+        title: "Novo usuário cadastrado",
+        description: `${nome} recebeu acesso ao sistema como ${ROLES.find((r) => r.value === form.role)?.label}.`,
+        actor: user?.name ?? "Sistema",
+      })
+      toast.success(`${nome} cadastrado(a) com sucesso.`)
+      handleClose()
+    } catch (error) {
+      toast.error(error.message || "Não foi possível cadastrar o usuário.")
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -81,35 +99,85 @@ export function AddUserModal({ open, onClose }) {
             <input
               type="text"
               placeholder="Nome do usuário"
-              value={form.name}
-              onChange={(event) => setForm((f) => ({ ...f, name: event.target.value }))}
+              value={form.nome}
+              onChange={(event) => setForm((f) => ({ ...f, nome: event.target.value }))}
               className={FIELD_INPUT}
             />
           </div>
         </label>
 
-        <label className={FIELD_LABEL}>
-          <span>CPF</span>
-          <div className={FIELD_WRAP}>
-            <input
-              type="text"
-              inputMode="numeric"
-              placeholder="000.000.000-00"
-              value={form.cpf}
-              onChange={(event) => setForm((f) => ({ ...f, cpf: maskCPF(event.target.value) }))}
-              className={FIELD_INPUT}
-            />
-          </div>
-        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className={FIELD_LABEL}>
+            <span>Matrícula</span>
+            <div className={FIELD_WRAP}>
+              <input
+                type="text"
+                placeholder="Ex.: rh1"
+                value={form.matricula}
+                onChange={(event) => setForm((f) => ({ ...f, matricula: event.target.value }))}
+                className={FIELD_INPUT}
+              />
+            </div>
+          </label>
+
+          <label className={FIELD_LABEL}>
+            <span>CPF</span>
+            <div className={FIELD_WRAP}>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="000.000.000-00"
+                value={form.cpf}
+                onChange={(event) => setForm((f) => ({ ...f, cpf: maskCPF(event.target.value) }))}
+                className={FIELD_INPUT}
+              />
+            </div>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className={FIELD_LABEL}>
+            <span>Papel</span>
+            <div className={FIELD_WRAP}>
+              <select
+                value={form.role}
+                onChange={(event) => setForm((f) => ({ ...f, role: event.target.value }))}
+                className={FIELD_INPUT}
+              >
+                <option value="" disabled>
+                  Selecione
+                </option>
+                {ROLES.map((role) => (
+                  <option key={role.value} value={role.value}>
+                    {role.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </label>
+
+          <label className={FIELD_LABEL}>
+            <span>Cargo (opcional)</span>
+            <div className={FIELD_WRAP}>
+              <input
+                type="text"
+                placeholder="Ex.: Analista de RH"
+                value={form.cargo}
+                onChange={(event) => setForm((f) => ({ ...f, cargo: event.target.value }))}
+                className={FIELD_INPUT}
+              />
+            </div>
+          </label>
+        </div>
 
         <label className={FIELD_LABEL}>
-          <span>Senha</span>
+          <span>Senha temporária</span>
           <div className={FIELD_WRAP}>
             <input
               type={showPassword ? "text" : "password"}
-              placeholder="Mínimo de 6 caracteres"
-              value={form.password}
-              onChange={(event) => setForm((f) => ({ ...f, password: event.target.value }))}
+              placeholder="Mínimo de 8 caracteres"
+              value={form.senha}
+              onChange={(event) => setForm((f) => ({ ...f, senha: event.target.value }))}
               autoComplete="new-password"
               className={FIELD_INPUT}
             />
@@ -130,13 +198,17 @@ export function AddUserModal({ open, onClose }) {
             <input
               type={showPassword ? "text" : "password"}
               placeholder="Repita a senha"
-              value={form.confirmPassword}
-              onChange={(event) => setForm((f) => ({ ...f, confirmPassword: event.target.value }))}
+              value={form.confirmSenha}
+              onChange={(event) => setForm((f) => ({ ...f, confirmSenha: event.target.value }))}
               autoComplete="new-password"
               className={FIELD_INPUT}
             />
           </div>
         </label>
+
+        <p className="text-xs text-[var(--color-text-muted)]">
+          O usuário entra com CPF + esta senha temporária e é obrigado a trocá-la no primeiro acesso.
+        </p>
 
         <div className="mt-1 flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={handleClose} disabled={loading}>
