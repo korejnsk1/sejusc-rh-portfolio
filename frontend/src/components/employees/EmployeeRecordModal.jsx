@@ -97,8 +97,9 @@ export function EmployeeRecordModal({ funcionario, onClose, onChanged }) {
             onChange={setTab}
           />
 
+          <div className="h-[420px] overflow-y-auto pr-1">
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-[var(--color-text-muted)]">
+            <div className="flex h-full items-center justify-center gap-2 text-[var(--color-text-muted)]">
               <Loader2 size={18} className="animate-spin" />
               Carregando...
             </div>
@@ -221,6 +222,7 @@ export function EmployeeRecordModal({ funcionario, onClose, onChanged }) {
               )}
             </>
           )}
+          </div>
         </div>
       )}
     </Modal>

@@ -1,13 +1,16 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { useNavigate } from "react-router-dom"
 import { CakeIcon, CalendarClock, Loader2, Plus, Umbrella, UserCheck, Users } from "lucide-react"
 import { Card } from "../components/ui/Card"
 import { StatCard } from "../components/ui/StatCard"
 import { Button } from "../components/ui/Button"
+import { Pagination } from "../components/ui/Pagination"
 import { useAuth } from "../context/AuthContext"
 import { dashboardApi } from "../lib/dashboardApi"
 import { PLACEHOLDER_TEXT } from "../styles/uiClasses"
+
+const ANIVERSARIANTES_PER_PAGE = 5
 
 export function Dashboard() {
   const { user } = useAuth()
@@ -16,6 +19,7 @@ export function Dashboard() {
 
   const [metricas, setMetricas] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [aniversariantesPage, setAniversariantesPage] = useState(1)
 
   useEffect(() => {
     let cancelled = false
@@ -23,7 +27,10 @@ export function Dashboard() {
     dashboardApi
       .metricas()
       .then((data) => {
-        if (!cancelled) setMetricas(data)
+        if (!cancelled) {
+          setMetricas(data)
+          setAniversariantesPage(1)
+        }
       })
       .catch((error) => {
         if (!cancelled) toast.error(error.message || "Não foi possível carregar as métricas do painel.")
@@ -35,6 +42,13 @@ export function Dashboard() {
       cancelled = true
     }
   }, [])
+
+  const aniversariantes = useMemo(() => metricas?.aniversariantes_do_mes ?? [], [metricas])
+  const aniversariantesTotalPages = Math.max(1, Math.ceil(aniversariantes.length / ANIVERSARIANTES_PER_PAGE))
+  const aniversariantesPageItems = useMemo(() => {
+    const start = (aniversariantesPage - 1) * ANIVERSARIANTES_PER_PAGE
+    return aniversariantes.slice(start, start + ANIVERSARIANTES_PER_PAGE)
+  }, [aniversariantes, aniversariantesPage])
 
   return (
     <div className="flex flex-col gap-6">
@@ -72,20 +86,30 @@ export function Dashboard() {
           </div>
 
           <Card title="Aniversariantes do mês" description="Funcionários que fazem aniversário este mês.">
-            {!metricas?.aniversariantes_do_mes?.length ? (
+            {aniversariantes.length === 0 ? (
               <p className={PLACEHOLDER_TEXT}>Nenhum aniversariante este mês.</p>
             ) : (
-              <div className="flex flex-col gap-1">
-                {metricas.aniversariantes_do_mes.map((pessoa) => (
-                  <div key={pessoa.id} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-[var(--color-surface-alt)]">
-                    <CakeIcon size={16} className="flex-shrink-0 text-[var(--color-text-muted)]" />
-                    <span className="min-w-0 flex-1 truncate text-sm text-[var(--color-text-h)]">
-                      {pessoa.nome} <span className="text-[var(--color-text-muted)]">· {pessoa.cargo || "—"}</span>
+              <>
+                <div className="flex flex-col gap-1">
+                  {aniversariantesPageItems.map((pessoa) => (
+                    <div key={pessoa.id} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-[var(--color-surface-alt)]">
+                      <CakeIcon size={16} className="flex-shrink-0 text-[var(--color-text-muted)]" />
+                      <span className="min-w-0 flex-1 truncate text-sm text-[var(--color-text-h)]">
+                        {pessoa.nome} <span className="text-[var(--color-text-muted)]">· {pessoa.cargo || "—"}</span>
+                      </span>
+                      <span className="flex-shrink-0 text-xs font-semibold text-[var(--color-text-muted)]">dia {pessoa.dia}</span>
+                    </div>
+                  ))}
+                </div>
+                {aniversariantesTotalPages > 1 && (
+                  <div className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--color-border-light)] pt-3">
+                    <span className="text-xs text-[var(--color-text-muted)]">
+                      {aniversariantes.length} no total · página {aniversariantesPage} de {aniversariantesTotalPages}
                     </span>
-                    <span className="flex-shrink-0 text-xs font-semibold text-[var(--color-text-muted)]">dia {pessoa.dia}</span>
+                    <Pagination page={aniversariantesPage} totalPages={aniversariantesTotalPages} onChange={setAniversariantesPage} />
                   </div>
-                ))}
-              </div>
+                )}
+              </>
             )}
           </Card>
 

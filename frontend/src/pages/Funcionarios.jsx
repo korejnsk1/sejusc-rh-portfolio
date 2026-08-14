@@ -1,20 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
-import {
-  ChevronLeft,
-  ChevronRight,
-  FileText,
-  Loader2,
-  Plus,
-  RefreshCw,
-  RotateCcw,
-  Search,
-  UserX,
-  X,
-} from "lucide-react"
+import { FileText, Loader2, Plus, RefreshCw, RotateCcw, Search, UserX, X } from "lucide-react"
 import { Card } from "../components/ui/Card"
 import { Button } from "../components/ui/Button"
 import { RadioGroup } from "../components/ui/RadioGroup"
+import { Pagination } from "../components/ui/Pagination"
 import { EmployeeFormModal } from "../components/employees/EmployeeFormModal"
 import { EmployeeRecordModal } from "../components/employees/EmployeeRecordModal"
 import { useAuth } from "../context/AuthContext"
@@ -39,6 +29,7 @@ const STATUS_LABEL = { ativo: "Ativo", ferias: "Férias", afastado: "Afastado", 
 
 const DEFAULT_FILTERS = { nome: "", status: "", secretaria_lotacao: "" }
 const LIMIT = 24
+const SEARCH_DEBOUNCE_MS = 300
 
 function initials(name) {
   return (name || "")
@@ -59,23 +50,27 @@ export function Funcionarios() {
 
   const [items, setItems] = useState([])
   const [total, setTotal] = useState(0)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(true) // só o carregamento inicial (tela vazia)
+  const [fetching, setFetching] = useState(false) // qualquer busca em andamento (filtro digitando, página, etc.)
+  const hasLoadedOnce = useRef(false)
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingFuncionario, setEditingFuncionario] = useState(null)
   const [recordFuncionario, setRecordFuncionario] = useState(null)
 
-  // Debounce da busca por nome (LIKE no backend) — evita um request por tecla.
+  // Busca ao vivo: reflete o que foi digitado com um debounce curto (LIKE
+  // no backend), sem precisar de botão "aplicar" — a lista atual continua
+  // visível enquanto a próxima busca carrega (ver `fetching` abaixo).
   useEffect(() => {
     const timer = setTimeout(() => {
       setOffset(0)
       setFilters((f) => ({ ...f, nome: nomeInput.trim() }))
-    }, 350)
+    }, SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [nomeInput])
 
   const fetchFuncionarios = useCallback(async () => {
-    setLoading(true)
+    setFetching(true)
     try {
       const data = await funcionariosApi.list({
         nome: filters.nome || undefined,
@@ -90,7 +85,9 @@ export function Funcionarios() {
     } catch (error) {
       toast.error(error.message || "Não foi possível carregar os funcionários.")
     } finally {
+      setFetching(false)
       setLoading(false)
+      hasLoadedOnce.current = true
     }
   }, [filters, offset])
 
@@ -164,7 +161,11 @@ export function Funcionarios() {
         <div className="mb-5 flex flex-col gap-4 rounded-2xl border border-[var(--color-border-light)] bg-[var(--color-surface-alt)] p-4">
           <div className="flex flex-wrap gap-3">
             <div className={`min-w-[220px] flex-1 ${FIELD_WRAP}`}>
-              <Search size={16} className="flex-shrink-0 text-[var(--color-text-muted)]" />
+              {fetching && !loading ? (
+                <Loader2 size={16} className="flex-shrink-0 animate-spin text-[var(--color-text-muted)]" />
+              ) : (
+                <Search size={16} className="flex-shrink-0 text-[var(--color-text-muted)]" />
+              )}
               <input
                 type="text"
                 placeholder="Buscar por nome..."
@@ -222,7 +223,11 @@ export function Funcionarios() {
           <p className={PLACEHOLDER_TEXT}>Nenhum funcionário encontrado com os filtros selecionados.</p>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div
+              className={`grid grid-cols-1 gap-4 transition-opacity duration-150 sm:grid-cols-2 lg:grid-cols-3 ${
+                fetching ? "opacity-50" : "opacity-100"
+              }`}
+            >
               {items.map((funcionario) => {
                 const isDesligado = funcionario.status === "desligado"
 
@@ -282,28 +287,11 @@ export function Funcionarios() {
               })}
             </div>
 
-            <div className="mt-5 flex items-center justify-between gap-3">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
               <span className="text-xs text-[var(--color-text-muted)]">
                 {total} funcionário{total === 1 ? "" : "s"} · página {page} de {totalPages}
               </span>
-              <div className="flex gap-2">
-                <Button
-                  variant="ghost"
-                  icon={ChevronLeft}
-                  disabled={offset === 0}
-                  onClick={() => setOffset((o) => Math.max(0, o - LIMIT))}
-                >
-                  Anterior
-                </Button>
-                <Button
-                  variant="ghost"
-                  icon={ChevronRight}
-                  disabled={offset + LIMIT >= total}
-                  onClick={() => setOffset((o) => o + LIMIT)}
-                >
-                  Próxima
-                </Button>
-              </div>
+              <Pagination page={page} totalPages={totalPages} onChange={(next) => setOffset((next - 1) * LIMIT)} />
             </div>
           </>
         )}

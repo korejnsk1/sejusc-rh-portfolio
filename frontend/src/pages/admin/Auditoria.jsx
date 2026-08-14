@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { Card } from "../../components/ui/Card"
-import { Button } from "../../components/ui/Button"
+import { Pagination } from "../../components/ui/Pagination"
 import { auditLogsApi } from "../../lib/auditLogsApi"
 import { FIELD_WRAP, FIELD_INPUT, PLACEHOLDER_TEXT } from "../../styles/uiClasses"
 
@@ -36,9 +36,11 @@ export function Auditoria() {
   const [items, setItems] = useState([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [fetching, setFetching] = useState(false)
+  const hasLoadedOnce = useRef(false)
 
   const fetchLogs = useCallback(async () => {
-    setLoading(true)
+    setFetching(true)
     try {
       const data = await auditLogsApi.list({
         acao: filters.acao || undefined,
@@ -51,7 +53,9 @@ export function Auditoria() {
     } catch (error) {
       toast.error(error.message || "Não foi possível carregar a auditoria.")
     } finally {
+      setFetching(false)
       setLoading(false)
+      hasLoadedOnce.current = true
     }
   }, [filters, offset])
 
@@ -64,7 +68,7 @@ export function Auditoria() {
 
   return (
     <Card title="Auditoria" description="Registro técnico de todas as ações realizadas no sistema.">
-      <div className="mb-4 flex flex-wrap gap-3">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className={`w-full sm:w-56 ${FIELD_WRAP}`}>
           <select
             value={filters.acao}
@@ -99,6 +103,7 @@ export function Auditoria() {
             ))}
           </select>
         </div>
+        {fetching && !loading && <Loader2 size={16} className="flex-shrink-0 animate-spin text-[var(--color-text-muted)]" />}
       </div>
 
       {loading ? (
@@ -110,7 +115,11 @@ export function Auditoria() {
         <p className={PLACEHOLDER_TEXT}>Nenhum registro de auditoria encontrado.</p>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-2xl border border-[var(--color-border-light)]">
+          <div
+            className={`overflow-x-auto rounded-2xl border border-[var(--color-border-light)] transition-opacity duration-150 ${
+              fetching ? "opacity-50" : "opacity-100"
+            }`}
+          >
             <table className="w-full border-collapse text-[13px]">
               <thead>
                 <tr>
@@ -152,18 +161,11 @@ export function Auditoria() {
             </table>
           </div>
 
-          <div className="mt-4 flex items-center justify-between gap-3">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-[var(--color-text-muted)]">
               {total} registro{total === 1 ? "" : "s"} · página {page} de {totalPages}
             </span>
-            <div className="flex gap-2">
-              <Button variant="ghost" icon={ChevronLeft} disabled={offset === 0} onClick={() => setOffset((o) => Math.max(0, o - LIMIT))}>
-                Anterior
-              </Button>
-              <Button variant="ghost" icon={ChevronRight} disabled={offset + LIMIT >= total} onClick={() => setOffset((o) => o + LIMIT)}>
-                Próxima
-              </Button>
-            </div>
+            <Pagination page={page} totalPages={totalPages} onChange={(next) => setOffset((next - 1) * LIMIT)} />
           </div>
         </>
       )}
