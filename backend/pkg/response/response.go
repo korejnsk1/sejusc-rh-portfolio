@@ -1,6 +1,6 @@
 // Package response padroniza as respostas JSON da API.
 package response
-
+// testee
 import (
 	"encoding/json"
 	"log/slog"
