@@ -9,6 +9,7 @@ const PAGE_TITLES = {
   "/": "Dashboard",
   "/frequencia": "Frequência",
   "/funcionarios": "Funcionários",
+  "/estagiarios": "Estagiários",
   "/calendario": "Calendário",
   "/historico": "Histórico",
   "/administracao/usuarios": "Gerenciamento de Usuários",
@@ -38,9 +39,16 @@ export function MainLayout() {
   return (
     <div className="flex h-svh w-full overflow-hidden bg-[var(--color-bg)]">
       <Sidebar />
-      <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <Header title={title} onOpenSearch={() => setPaletteOpen(true)} />
-        <main key={pathname} className="animate-fade-in flex-1 overflow-y-auto p-6">
+        {/* min-h-0 é essencial aqui: sem ele, um flex item com overflow-y-auto
+            não escolhe fazer rolagem interna — ele cresce pra caber todo o
+            conteúdo (min-height:auto é o padrão em flex item), empurrando a
+            página inteira e criando uma barra de rolagem "fantasma" no body,
+            além da de dentro do <main>. Só ficava escondido em páginas
+            curtas; Frequência (com tabela + várias seções empilhadas) expôs
+            o bug. */}
+        <main key={pathname} className="animate-fade-in min-h-0 flex-1 overflow-y-auto p-6">
           <Outlet />
         </main>
         <Footer />

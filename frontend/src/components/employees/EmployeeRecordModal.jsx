@@ -6,6 +6,8 @@ import { Button } from "../ui/Button"
 import { Tabs } from "../ui/Tabs"
 import { useAuth } from "../../context/AuthContext"
 import { funcionariosApi } from "../../lib/funcionariosApi"
+import { setoresApi } from "../../lib/setoresApi"
+import { DocumentsSection } from "../documents/DocumentsSection"
 import { FIELD_WRAP, FIELD_INPUT, PLACEHOLDER_TEXT } from "../../styles/uiClasses"
 
 const STATUS_LABELS = { ativo: "Ativo", ferias: "Férias", afastado: "Afastado", desligado: "Desligado" }
@@ -31,6 +33,7 @@ const TABS = [
   { value: "dependentes", label: "Dependentes" },
   { value: "ferias", label: "Férias" },
   { value: "transferencias", label: "Transferências" },
+  { value: "documentos", label: "Documentos" },
 ]
 
 export function EmployeeRecordModal({ funcionario, onClose, onChanged }) {
@@ -39,22 +42,26 @@ export function EmployeeRecordModal({ funcionario, onClose, onChanged }) {
 
   const [tab, setTab] = useState("dados")
   const [loading, setLoading] = useState(false)
+  const [current, setCurrent] = useState(funcionario)
   const [beneficiarios, setBeneficiarios] = useState([])
   const [ferias, setFerias] = useState([])
   const [transferencias, setTransferencias] = useState([])
+  const [setores, setSetores] = useState([])
 
   const load = useCallback(async () => {
     if (!funcionario) return
     setLoading(true)
     try {
-      const [b, f, t] = await Promise.all([
+      const [b, f, t, s] = await Promise.all([
         funcionariosApi.beneficiarios.list(funcionario.id),
         funcionariosApi.ferias.list(funcionario.id),
         funcionariosApi.transferencias.list(funcionario.id),
+        setoresApi.list(true),
       ])
       setBeneficiarios(b ?? [])
       setFerias(f ?? [])
       setTransferencias(t ?? [])
+      setSetores(s ?? [])
     } catch (error) {
       toast.error(error.message || "Não foi possível carregar a ficha completa.")
     } finally {
@@ -65,19 +72,34 @@ export function EmployeeRecordModal({ funcionario, onClose, onChanged }) {
   useEffect(() => {
     if (funcionario) {
       setTab("dados")
+      setCurrent(funcionario)
       load()
     }
   }, [funcionario, load])
 
+  // Uma transferência muda o setor atual de verdade (ver API.md) — o
+  // `funcionario` recebido por prop é só o snapshot de quando a ficha foi
+  // aberta, então recarrega o registro pra cabeçalho (nome/lotação/status)
+  // não ficar mostrando a lotação antiga depois de transferir.
+  async function refreshCurrent() {
+    try {
+      const fresh = await funcionariosApi.get(funcionario.id)
+      setCurrent(fresh)
+    } catch {
+      // se falhar, mantém o snapshot anterior — não é crítico o bastante
+      // pra interromper o fluxo (os dados da transferência já foram salvos).
+    }
+  }
+
   return (
     <Modal open={Boolean(funcionario)} onClose={onClose} title="Ficha do Funcionário" size="xl">
-      {funcionario && (
+      {current && (
         <div className="flex flex-col gap-4">
           <div>
-            <p className="mb-1 text-base font-bold text-[var(--color-text-h)]">{funcionario.nome}</p>
+            <p className="mb-1 text-base font-bold text-[var(--color-text-h)]">{current.nome}</p>
             <p className="text-xs text-[var(--color-text-muted)]">
-              {funcionario.cargo || "Sem cargo"} · {funcionario.secretaria_lotacao || "Sem lotação"} ·{" "}
-              {STATUS_LABELS[funcionario.status] ?? funcionario.status}
+              {current.cargo || "Sem cargo"} · {current.secretaria_lotacao || "Sem lotação"} ·{" "}
+              {STATUS_LABELS[current.status] ?? current.status}
             </p>
           </div>
 
@@ -108,27 +130,27 @@ export function EmployeeRecordModal({ funcionario, onClose, onChanged }) {
               {tab === "dados" && (
                 <div className="grid grid-cols-2 gap-x-6">
                   <div>
-                    <Row label="Matrícula" value={funcionario.matricula} />
-                    <Row label="CPF" value={funcionario.cpf} />
-                    <Row label="Vínculo" value={funcionario.vinculo} />
-                    <Row label="Função" value={funcionario.funcao} />
-                    <Row label="Data de admissão" value={fmtDate(funcionario.data_admissao)} />
-                    <Row label="Horário" value={funcionario.horario_entrada && `${funcionario.horario_entrada} — ${funcionario.horario_saida}`} />
-                    <Row label="Carga horária" value={funcionario.carga_horaria} />
+                    <Row label="Matrícula" value={current.matricula} />
+                    <Row label="CPF" value={current.cpf} />
+                    <Row label="Vínculo" value={current.vinculo} />
+                    <Row label="Função" value={current.funcao} />
+                    <Row label="Data de admissão" value={fmtDate(current.data_admissao)} />
+                    <Row label="Horário" value={current.horario_entrada && `${current.horario_entrada} — ${current.horario_saida}`} />
+                    <Row label="Carga horária" value={current.carga_horaria} />
                   </div>
                   <div>
-                    <Row label="RG" value={funcionario.rg} />
-                    <Row label="Órgão emissor" value={funcionario.orgao_emissor} />
-                    <Row label="PIS" value={funcionario.pis} />
-                    <Row label="Título de eleitor" value={funcionario.titulo_eleitor} />
-                    <Row label="Telefone" value={funcionario.telefone} />
-                    <Row label="Endereço" value={funcionario.endereco} />
-                    <Row label="Contato de emergência" value={funcionario.contato_emergencia} />
-                    <Row label="Data de nascimento" value={fmtDate(funcionario.data_nascimento)} />
-                    <Row label="Sexo" value={funcionario.sexo} />
-                    <Row label="Estado civil" value={funcionario.estado_civil} />
-                    <Row label="Nome do pai" value={funcionario.nome_pai} />
-                    <Row label="Nome da mãe" value={funcionario.nome_mae} />
+                    <Row label="RG" value={current.rg} />
+                    <Row label="Órgão emissor" value={current.orgao_emissor} />
+                    <Row label="PIS" value={current.pis} />
+                    <Row label="Título de eleitor" value={current.titulo_eleitor} />
+                    <Row label="Telefone" value={current.telefone} />
+                    <Row label="Endereço" value={current.endereco} />
+                    <Row label="Contato de emergência" value={current.contato_emergencia} />
+                    <Row label="Data de nascimento" value={fmtDate(current.data_nascimento)} />
+                    <Row label="Sexo" value={current.sexo} />
+                    <Row label="Estado civil" value={current.estado_civil} />
+                    <Row label="Nome do pai" value={current.nome_pai} />
+                    <Row label="Nome da mãe" value={current.nome_mae} />
                   </div>
                 </div>
               )}
@@ -205,12 +227,20 @@ export function EmployeeRecordModal({ funcionario, onClose, onChanged }) {
                   )}
                   fields={[
                     { key: "data_transferencia", placeholder: "Data", type: "date" },
-                    { key: "de_lotacao", placeholder: "De (lotação)", type: "text" },
-                    { key: "para_lotacao", placeholder: "Para (lotação)", type: "text" },
+                    {
+                      key: "para_setor_id",
+                      placeholder: "Novo setor",
+                      type: "select",
+                      required: true,
+                      options: setores.map((s) => ({ value: s.id, label: s.nome })),
+                    },
                   ]}
                   onAdd={async (values) => {
-                    await funcionariosApi.transferencias.create(funcionario.id, values)
-                    await load()
+                    await funcionariosApi.transferencias.create(funcionario.id, {
+                      ...values,
+                      para_setor_id: Number(values.para_setor_id),
+                    })
+                    await Promise.all([load(), refreshCurrent()])
                     onChanged?.()
                   }}
                   onRemove={async (id) => {
@@ -220,6 +250,8 @@ export function EmployeeRecordModal({ funcionario, onClose, onChanged }) {
                   }}
                 />
               )}
+
+              {tab === "documentos" && <DocumentsSection ownerId={funcionario.id} ownerType="funcionario" canWrite={canWrite} />}
             </>
           )}
           </div>
@@ -238,14 +270,14 @@ function SubList({ items, canWrite, emptyText, renderItem, fields, onAdd, onRemo
   async function handleAdd(event) {
     event.preventDefault()
     const requiredField = fields.find((f) => f.required)
-    if (requiredField && !values[requiredField.key].trim()) {
+    if (requiredField && !String(values[requiredField.key]).trim()) {
       toast.error(`Preencha "${requiredField.placeholder}".`)
       return
     }
     setSubmitting(true)
     try {
       const payload = {}
-      for (const f of fields) payload[f.key] = values[f.key].trim() || undefined
+      for (const f of fields) payload[f.key] = String(values[f.key]).trim() || undefined
       await onAdd(payload)
       setValues(emptyValues)
       toast.success("Registro adicionado.")
@@ -300,13 +332,28 @@ function SubList({ items, canWrite, emptyText, renderItem, fields, onAdd, onRemo
         <form onSubmit={handleAdd} className="flex flex-wrap items-end gap-2 border-t border-[var(--color-border-light)] pt-3">
           {fields.map((f) => (
             <div key={f.key} className={`min-w-[140px] flex-1 ${FIELD_WRAP}`}>
-              <input
-                type={f.type}
-                placeholder={f.placeholder}
-                value={values[f.key]}
-                onChange={(event) => setValues((v) => ({ ...v, [f.key]: event.target.value }))}
-                className={FIELD_INPUT}
-              />
+              {f.type === "select" ? (
+                <select
+                  value={values[f.key]}
+                  onChange={(event) => setValues((v) => ({ ...v, [f.key]: event.target.value }))}
+                  className={FIELD_INPUT}
+                >
+                  <option value="">{f.placeholder}</option>
+                  {f.options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type={f.type}
+                  placeholder={f.placeholder}
+                  value={values[f.key]}
+                  onChange={(event) => setValues((v) => ({ ...v, [f.key]: event.target.value }))}
+                  className={FIELD_INPUT}
+                />
+              )}
             </div>
           ))}
           <Button type="submit" variant="secondary" icon={Plus} disabled={submitting} className="flex-shrink-0">

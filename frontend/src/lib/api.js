@@ -145,6 +145,46 @@ export const api = {
   delete: (path) => request(path, { method: "DELETE" }),
 }
 
+// Upload multipart/form-data (anexo de documento) — não passa por request()
+// porque não pode levar Content-Type: application/json; o browser define o
+// Content-Type (com boundary) sozinho quando o body é um FormData, então
+// aqui é só não sobrescrever isso. Mesmo envelope {data}/{error} e mesmo
+// retry de 401 do request() genérico.
+async function requestForm(path, formData, allowRetry = true) {
+  const token = getAccessToken()
+
+  const res = await fetch(`${BASE_URL}/api${path}`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  })
+
+  if (res.status === 401 && allowRetry) {
+    if (!refreshPromise) {
+      refreshPromise = refreshAccessToken().finally(() => {
+        refreshPromise = null
+      })
+    }
+    const refreshed = await refreshPromise
+    if (refreshed) {
+      return requestForm(path, formData, false)
+    }
+    clearTokens()
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+  }
+
+  const isJson = res.headers.get("content-type")?.includes("application/json")
+  const body = isJson ? await res.json().catch(() => null) : null
+
+  if (!res.ok) {
+    throw new Error(body?.error || res.statusText || `Erro na requisição (${res.status})`)
+  }
+
+  return body?.data ?? null
+}
+
+export const apiUpload = (path, formData) => requestForm(path, formData)
+
 // Monta querystring a partir de um objeto, pulando chaves undefined/null/"".
 export function toQuery(params) {
   const usp = new URLSearchParams()

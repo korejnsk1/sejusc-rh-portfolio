@@ -8,6 +8,7 @@ import { Checkbox } from "../components/ui/Checkbox"
 import { Pagination } from "../components/ui/Pagination"
 import { useAuth } from "../context/AuthContext"
 import { funcionariosApi } from "../lib/funcionariosApi"
+import { setoresApi } from "../lib/setoresApi"
 import { frequenciaApi } from "../lib/frequenciaApi"
 import { saveBlob } from "../lib/api"
 import { FIELD_LABEL, FIELD_WRAP, FIELD_INPUT, PLACEHOLDER_TEXT } from "../styles/uiClasses"
@@ -52,6 +53,7 @@ export function Frequencia() {
 
   const [funcionarios, setFuncionarios] = useState([])
   const [loadingFuncionarios, setLoadingFuncionarios] = useState(true)
+  const [setoresList, setSetoresList] = useState([])
 
   useEffect(() => {
     funcionariosApi
@@ -59,18 +61,25 @@ export function Frequencia() {
       .then((data) => setFuncionarios(data?.items ?? []))
       .catch((error) => toast.error(error.message || "Não foi possível carregar os funcionários."))
       .finally(() => setLoadingFuncionarios(false))
+    setoresApi
+      .list(true)
+      .then((data) => setSetoresList(data ?? []))
+      .catch((error) => toast.error(error.message || "Não foi possível carregar os setores."))
   }, [])
 
+  // POST /api/frequencia/zip exige setor_id (não mais o texto da
+  // lotação) — contagem de funcionários ativos por setor pra exibir na
+  // tabela vem do que já carregamos de /funcionarios.
   const lotacoes = useMemo(() => {
     const counts = new Map()
     funcionarios.forEach((f) => {
-      if (!f.secretaria_lotacao) return
-      counts.set(f.secretaria_lotacao, (counts.get(f.secretaria_lotacao) ?? 0) + 1)
+      if (f.setor_id == null) return
+      counts.set(f.setor_id, (counts.get(f.setor_id) ?? 0) + 1)
     })
-    return Array.from(counts.entries())
-      .map(([lotacao, count]) => ({ lotacao, count }))
-      .sort((a, b) => a.lotacao.localeCompare(b.lotacao))
-  }, [funcionarios])
+    return setoresList
+      .map((setor) => ({ setorId: setor.id, nome: setor.nome, count: counts.get(setor.id) ?? 0 }))
+      .sort((a, b) => a.nome.localeCompare(b.nome))
+  }, [funcionarios, setoresList])
 
   const filteredFuncionarios = useMemo(() => {
     const term = search.trim().toLowerCase()
@@ -81,17 +90,17 @@ export function Frequencia() {
   const allSectorsSelected = lotacoes.length > 0 && selectedSectors.size === lotacoes.length
   const allEmployeesSelected = filteredFuncionarios.length > 0 && selectedEmployees.size === filteredFuncionarios.length
 
-  function toggleSector(lotacao) {
+  function toggleSector(setorId) {
     setSelectedSectors((prev) => {
       const next = new Set(prev)
-      if (next.has(lotacao)) next.delete(lotacao)
-      else next.add(lotacao)
+      if (next.has(setorId)) next.delete(setorId)
+      else next.add(setorId)
       return next
     })
   }
 
   function toggleAllSectors() {
-    setSelectedSectors(allSectorsSelected ? new Set() : new Set(lotacoes.map((l) => l.lotacao)))
+    setSelectedSectors(allSectorsSelected ? new Set() : new Set(lotacoes.map((l) => l.setorId)))
   }
 
   function toggleEmployee(id) {
@@ -139,12 +148,13 @@ export function Frequencia() {
       }
       setGenerating(true)
       let ok = 0
-      for (const lotacao of selectedSectors) {
+      for (const setorId of selectedSectors) {
+        const nome = setoresList.find((s) => s.id === setorId)?.nome ?? `#${setorId}`
         try {
-          await frequenciaApi.gerarZip({ ano: year, mes: month, secretaria_lotacao: lotacao })
+          await frequenciaApi.gerarZip({ ano: year, mes: month, setor_id: setorId })
           ok++
         } catch (error) {
-          toast.error(`${lotacao}: ${error.message || "falha ao gerar"}`)
+          toast.error(`${nome}: ${error.message || "falha ao gerar"}`)
         }
       }
       setGenerating(false)
@@ -267,7 +277,7 @@ export function Frequencia() {
             </div>
           ) : gerarPor === "setores" ? (
             lotacoes.length === 0 ? (
-              <p className={PLACEHOLDER_TEXT}>Nenhuma lotação encontrada entre os funcionários ativos.</p>
+              <p className={PLACEHOLDER_TEXT}>Nenhum setor cadastrado ainda.</p>
             ) : (
               <div className="overflow-hidden rounded-xl border border-[var(--color-border-light)]">
                 <div className="grid grid-cols-[40px_1fr_140px] items-center gap-3 bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-text-muted)] uppercase">
@@ -275,17 +285,17 @@ export function Frequencia() {
                   <span>Lotação</span>
                   <span>Funcionários ativos</span>
                 </div>
-                {lotacoes.map(({ lotacao, count }) => (
+                {lotacoes.map(({ setorId, nome, count }) => (
                   <div
-                    key={lotacao}
+                    key={setorId}
                     className="grid grid-cols-[40px_1fr_140px] items-center gap-3 border-t border-[var(--color-border-light)] px-4 py-3 hover:bg-[var(--color-surface-alt)]"
                   >
                     <Checkbox
-                      checked={selectedSectors.has(lotacao)}
-                      onChange={() => toggleSector(lotacao)}
-                      ariaLabel={`Selecionar setor ${lotacao}`}
+                      checked={selectedSectors.has(setorId)}
+                      onChange={() => toggleSector(setorId)}
+                      ariaLabel={`Selecionar setor ${nome}`}
                     />
-                    <span className="truncate text-sm font-semibold text-[var(--color-text-h)]">{lotacao}</span>
+                    <span className="truncate text-sm font-semibold text-[var(--color-text-h)]">{nome}</span>
                     <span className="text-sm text-[var(--color-text)]">{count}</span>
                   </div>
                 ))}

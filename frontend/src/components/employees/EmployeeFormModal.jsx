@@ -2,8 +2,8 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Modal } from "../ui/Modal"
 import { Button } from "../ui/Button"
-import { useSectors } from "../../context/SectorsContext"
 import { funcionariosApi } from "../../lib/funcionariosApi"
+import { setoresApi } from "../../lib/setoresApi"
 import { maskCPF, maskPhone, onlyDigits } from "../../lib/masks"
 import { FIELD_LABEL, FIELD_WRAP, FIELD_INPUT } from "../../styles/uiClasses"
 
@@ -33,7 +33,7 @@ const initialState = {
   vinculo: "",
   cargo: "",
   funcao: "",
-  secretaria_lotacao: "",
+  setor_id: "",
   status: "ativo",
   horario_entrada: "08:00",
   horario_saida: "17:00",
@@ -67,20 +67,25 @@ function toFormState(funcionario) {
 
 // PUT é substituição completa — manda tudo de volta, convertendo "" para
 // null nos campos opcionais (string vazia era só o estado do input).
+// setor_id é a exceção: campo de escrita numérico (FK) — secretaria_lotacao
+// não existe mais como campo de escrita, é só leitura (nome resolvido pelo
+// backend via JOIN em setores).
 function toPayload(form) {
   const payload = {}
   for (const [key, value] of Object.entries(form)) {
+    if (key === "setor_id") continue
     payload[key] = value.trim() === "" ? null : value.trim()
   }
   payload.nome = form.nome.trim()
   payload.status = form.status
+  payload.setor_id = form.setor_id === "" ? null : Number(form.setor_id)
   return payload
 }
 
 export function EmployeeFormModal({ open, onClose, funcionario, onSuccess }) {
-  const { sectors } = useSectors()
   const [form, setForm] = useState(initialState)
   const [loading, setLoading] = useState(false)
+  const [setores, setSetores] = useState([])
 
   const isEdit = Boolean(funcionario)
 
@@ -88,6 +93,17 @@ export function EmployeeFormModal({ open, onClose, funcionario, onSuccess }) {
     if (!open) return
     setForm(funcionario ? toFormState(funcionario) : initialState)
   }, [open, funcionario])
+
+  useEffect(() => {
+    if (!open) return
+    // Lista TODOS os setores (não só ativos) — um funcionário já atribuído
+    // a um setor desativado precisa continuar mostrando ele selecionado;
+    // atribuir a um NOVO desativado é bloqueado pelo próprio backend (400).
+    setoresApi
+      .list()
+      .then((data) => setSetores(data ?? []))
+      .catch((error) => toast.error(error.message || "Não foi possível carregar os setores."))
+  }, [open])
 
   function handleClose() {
     setForm(initialState)
@@ -214,19 +230,14 @@ export function EmployeeFormModal({ open, onClose, funcionario, onSuccess }) {
             <label className={FIELD_LABEL}>
               <span>Secretaria / Lotação</span>
               <div className={FIELD_WRAP}>
-                <input
-                  type="text"
-                  list="lotacao-setores"
-                  placeholder="Ex.: SEDCA/UIP"
-                  value={form.secretaria_lotacao}
-                  onChange={update("secretaria_lotacao")}
-                  className={FIELD_INPUT}
-                />
-                <datalist id="lotacao-setores">
-                  {sectors.map((sector) => (
-                    <option key={sector} value={sector} />
+                <select value={form.setor_id} onChange={update("setor_id")} className={FIELD_INPUT}>
+                  <option value="">Sem lotação</option>
+                  {setores.map((setor) => (
+                    <option key={setor.id} value={setor.id}>
+                      {setor.ativo ? setor.nome : `${setor.nome} (inativo)`}
+                    </option>
                   ))}
-                </datalist>
+                </select>
               </div>
             </label>
             <label className={FIELD_LABEL}>

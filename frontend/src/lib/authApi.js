@@ -24,6 +24,7 @@ export const authApi = {
   },
   me: () => api.get("/auth/me"),
   changePassword: (senhaAtual, senhaNova) => api.put("/auth/senha", { senha_atual: senhaAtual, senha_nova: senhaNova }),
+  aceitarTermo: () => api.post("/auth/aceitar-termo", {}),
   async logout() {
     try {
       await api.post("/auth/logout", {})

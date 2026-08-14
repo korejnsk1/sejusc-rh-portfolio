@@ -5,6 +5,7 @@ import {
   Calendar,
   CalendarCheck,
   ChevronDown,
+  GraduationCap,
   History,
   KeyRound,
   Landmark,
@@ -29,6 +30,7 @@ const NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/frequencia", label: "Frequência", icon: CalendarCheck },
   { to: "/funcionarios", label: "Funcionários", icon: Users },
+  { to: "/estagiarios", label: "Estagiários", icon: GraduationCap },
   { to: "/calendario", label: "Calendário", icon: Calendar },
   // Histórico usa a mesma fonte que Auditoria (/api/audit-logs), que no
   // backend é RequireRole(admin) — por isso ficou admin-only também,

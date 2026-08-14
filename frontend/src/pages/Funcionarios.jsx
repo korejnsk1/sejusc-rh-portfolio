@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { FileText, Loader2, Plus, RefreshCw, RotateCcw, Search, UserX, X } from "lucide-react"
 import { Card } from "../components/ui/Card"
@@ -9,6 +9,7 @@ import { EmployeeFormModal } from "../components/employees/EmployeeFormModal"
 import { EmployeeRecordModal } from "../components/employees/EmployeeRecordModal"
 import { useAuth } from "../context/AuthContext"
 import { funcionariosApi } from "../lib/funcionariosApi"
+import { setoresApi } from "../lib/setoresApi"
 import { STATUS_BADGE, STATUS_BADGE_SUCCESS, STATUS_BADGE_WARNING, STATUS_BADGE_DANGER, FIELD_WRAP, FIELD_INPUT, PLACEHOLDER_TEXT, AVATAR_CHIP } from "../styles/uiClasses"
 
 const STATUS_OPTIONS = [
@@ -27,7 +28,7 @@ const STATUS_BADGE_CLASS = {
 }
 const STATUS_LABEL = { ativo: "Ativo", ferias: "Férias", afastado: "Afastado", desligado: "Desligado" }
 
-const DEFAULT_FILTERS = { nome: "", status: "", secretaria_lotacao: "" }
+const DEFAULT_FILTERS = { nome: "", status: "", setor_id: "" }
 const LIMIT = 24
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -75,7 +76,7 @@ export function Funcionarios() {
       const data = await funcionariosApi.list({
         nome: filters.nome || undefined,
         status: filters.status || undefined,
-        secretaria_lotacao: filters.secretaria_lotacao || undefined,
+        setor_id: filters.setor_id || undefined,
         incluir_desligados: filters.status === "desligado" ? true : undefined,
         limit: LIMIT,
         offset,
@@ -95,18 +96,15 @@ export function Funcionarios() {
     fetchFuncionarios()
   }, [fetchFuncionarios])
 
-  // Opções de lotação: derivadas dos dados já carregados (não há endpoint
-  // de "setores" no backend) — cobre o que já apareceu na tela.
-  const [knownLotacoes, setKnownLotacoes] = useState(new Set())
+  const [setores, setSetores] = useState([])
   useEffect(() => {
-    setKnownLotacoes((prev) => {
-      const next = new Set(prev)
-      items.forEach((f) => f.secretaria_lotacao && next.add(f.secretaria_lotacao))
-      return next
-    })
-  }, [items])
+    setoresApi
+      .list(true)
+      .then((data) => setSetores(data ?? []))
+      .catch((error) => toast.error(error.message || "Não foi possível carregar os setores."))
+  }, [])
 
-  const hasActiveFilters = filters.nome !== "" || filters.status !== "" || filters.secretaria_lotacao !== ""
+  const hasActiveFilters = filters.nome !== "" || filters.status !== "" || filters.setor_id !== ""
 
   function clearFilters() {
     setNomeInput("")
@@ -143,8 +141,6 @@ export function Funcionarios() {
   const page = Math.floor(offset / LIMIT) + 1
   const totalPages = Math.max(1, Math.ceil(total / LIMIT))
 
-  const lotacaoOptions = useMemo(() => Array.from(knownLotacoes).sort((a, b) => a.localeCompare(b)), [knownLotacoes])
-
   return (
     <>
       <Card
@@ -177,17 +173,17 @@ export function Funcionarios() {
 
             <div className={`w-full sm:w-64 ${FIELD_WRAP}`}>
               <select
-                value={filters.secretaria_lotacao}
+                value={filters.setor_id}
                 onChange={(event) => {
                   setOffset(0)
-                  setFilters((f) => ({ ...f, secretaria_lotacao: event.target.value }))
+                  setFilters((f) => ({ ...f, setor_id: event.target.value }))
                 }}
                 className={FIELD_INPUT}
               >
                 <option value="">Todas as lotações</option>
-                {lotacaoOptions.map((lotacao) => (
-                  <option key={lotacao} value={lotacao}>
-                    {lotacao}
+                {setores.map((setor) => (
+                  <option key={setor.id} value={setor.id}>
+                    {setor.nome}
                   </option>
                 ))}
               </select>
