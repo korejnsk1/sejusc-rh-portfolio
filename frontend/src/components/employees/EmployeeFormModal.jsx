@@ -14,7 +14,18 @@ const STATUS_OPTIONS = [
   { value: "desligado", label: "Desligado" },
 ]
 
-const VINCULO_SUGESTOES = ["efetivo", "comissionado", "contratado", "cedido"]
+const VINCULO_OPTIONS = [
+  { value: "Efetivo", label: "Efetivo" },
+  { value: "Comissionado", label: "Comissionado" },
+  { value: "Contratado", label: "Contratado" },
+  { value: "Cedido", label: "Cedido" },
+  { value: "Estagiário", label: "Estagiário" },
+]
+
+const SEXO_OPTIONS = [
+  { value: "Masculino", label: "Masculino" },
+  { value: "Feminino", label: "Feminino" },
+]
 
 const initialState = {
   nome: "",
@@ -24,8 +35,8 @@ const initialState = {
   funcao: "",
   secretaria_lotacao: "",
   status: "ativo",
-  horario_entrada: "",
-  horario_saida: "",
+  horario_entrada: "08:00",
+  horario_saida: "17:00",
   carga_horaria: "",
   cpf: "",
   rg: "",
@@ -162,19 +173,14 @@ export function EmployeeFormModal({ open, onClose, funcionario, onSuccess }) {
             <label className={FIELD_LABEL}>
               <span>Vínculo</span>
               <div className={FIELD_WRAP}>
-                <input
-                  type="text"
-                  list="vinculo-sugestoes"
-                  placeholder="Ex.: efetivo"
-                  value={form.vinculo}
-                  onChange={update("vinculo")}
-                  className={FIELD_INPUT}
-                />
-                <datalist id="vinculo-sugestoes">
-                  {VINCULO_SUGESTOES.map((v) => (
-                    <option key={v} value={v} />
+                <select value={form.vinculo} onChange={update("vinculo")} className={FIELD_INPUT}>
+                  <option value="">Selecione</option>
+                  {VINCULO_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
                   ))}
-                </datalist>
+                </select>
               </div>
             </label>
             <label className={FIELD_LABEL}>
@@ -343,7 +349,14 @@ export function EmployeeFormModal({ open, onClose, funcionario, onSuccess }) {
             <label className={FIELD_LABEL}>
               <span>Sexo</span>
               <div className={FIELD_WRAP}>
-                <input type="text" value={form.sexo} onChange={update("sexo")} className={FIELD_INPUT} />
+                <select value={form.sexo} onChange={update("sexo")} className={FIELD_INPUT}>
+                  <option value="">Selecione</option>
+                  {SEXO_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
               </div>
             </label>
             <label className={FIELD_LABEL}>

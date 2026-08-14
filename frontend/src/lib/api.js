@@ -66,3 +66,38 @@ export function toQuery(params) {
   const qs = usp.toString()
   return qs ? `?${qs}` : ""
 }
+
+// Baixa um arquivo binário (PDF/ZIP da frequência) — essas rotas não
+// devolvem o envelope {data}/{error} no sucesso (respondem o arquivo cru
+// com Content-Type application/pdf|zip), só no erro (aí sim é JSON), por
+// isso não passam pelo request() genérico acima.
+export async function downloadFile(path) {
+  const token = getAccessToken()
+  const res = await fetch(`${BASE_URL}/api${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+
+  if (!res.ok) {
+    const isJson = res.headers.get("content-type")?.includes("application/json")
+    const body = isJson ? await res.json().catch(() => null) : null
+    throw new Error(body?.error || res.statusText || `Erro na requisição (${res.status})`)
+  }
+
+  const blob = await res.blob()
+  const disposition = res.headers.get("content-disposition") || ""
+  const match = disposition.match(/filename="?([^"]+)"?/)
+  return { blob, filename: match?.[1] || "arquivo" }
+}
+
+// Dispara o download de um Blob no navegador (link temporário, sem tocar
+// no DOM visível) — usado depois de downloadFile().
+export function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
