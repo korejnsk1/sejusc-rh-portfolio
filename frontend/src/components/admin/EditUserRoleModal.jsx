@@ -29,7 +29,15 @@ export function EditUserRoleModal({ usuario, onClose, onSuccess }) {
 
     setLoading(true)
     try {
-      await usuariosApi.updateRoleStatus(usuario.id, { role, ativo: usuario.ativo })
+      // PUT /api/usuarios/{id} é substituição completa de {nome, cargo,
+      // role, ativo} — manda os 4 de volta, não um patch parcial (ver
+      // API.md), mesmo só alterando role aqui.
+      await usuariosApi.updateRoleStatus(usuario.id, {
+        nome: usuario.nome,
+        cargo: usuario.cargo,
+        role,
+        ativo: usuario.ativo,
+      })
       logEvent({
         type: "user_updated",
         title: "Papel de usuário alterado",

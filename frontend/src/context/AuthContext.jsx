@@ -24,7 +24,11 @@ function mapUsuario(usuario) {
     matricula: usuario.matricula,
     role: usuario.role,
     cargo: usuario.cargo,
+    ativo: usuario.ativo,
     primeiroAcesso: usuario.primeiro_acesso,
+    termoAceito: usuario.termo_aceito,
+    createdAt: usuario.created_at,
+    updatedAt: usuario.updated_at,
   }
 }
 

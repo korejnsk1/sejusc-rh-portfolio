@@ -43,5 +43,15 @@ export const authApi = {
   },
   me: () => api.get("/auth/me"),
   changePassword: (senhaAtual, senhaNova) => api.put("/auth/senha", { senha_atual: senhaAtual, senha_nova: senhaNova }),
-  logout: clearTokens,
+  async logout() {
+    try {
+      await api.post("/auth/logout", {})
+    } catch {
+      // best-effort: mesmo se a revogação no servidor falhar (rede, token
+      // já expirado), o logout local sempre acontece — nunca deve travar
+      // o usuário numa sessão que ele quer encerrar.
+    } finally {
+      clearTokens()
+    }
+  },
 }

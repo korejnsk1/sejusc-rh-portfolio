@@ -29,7 +29,7 @@ export function PasswordResets() {
   return (
     <Card
       title="Redefinições de Senha"
-      description="Solicitações de recuperação de acesso enviadas pelos servidores."
+      description="Solicitações de recuperação de acesso"
     >
       {resets.length === 0 ? (
         <p className={PLACEHOLDER_TEXT}>Nenhuma solicitação de redefinição no momento.</p>

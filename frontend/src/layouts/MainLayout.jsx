@@ -20,7 +20,7 @@ const PAGE_TITLES = {
 
 export function MainLayout() {
   const { pathname } = useLocation()
-  const title = PAGE_TITLES[pathname] ?? "SEJUSC-RH"
+  const title = PAGE_TITLES[pathname] ?? "SEJUSC RH"
   const [paletteOpen, setPaletteOpen] = useState(false)
 
   useEffect(() => {

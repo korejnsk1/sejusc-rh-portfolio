@@ -1,24 +1,17 @@
 import { useEffect, useRef, useState } from "react"
-import { toast } from "sonner"
 import { KeyRound, User } from "lucide-react"
 import { useAuth } from "../../context/AuthContext"
-import { useEmployees } from "../../context/EmployeesContext"
-import { EmployeeFormModal } from "../employees/EmployeeFormModal"
+import { MyProfileModal } from "./MyProfileModal"
 import { ChangePasswordModal } from "./ChangePasswordModal"
 
 export function AccountMenu({ showLabel, rowJustify }) {
   const { user } = useAuth()
-  const { employees } = useEmployees()
   const [open, setOpen] = useState(false)
-  const [editOpen, setEditOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [menuPos, setMenuPos] = useState({ left: 0, bottom: 0 })
   const containerRef = useRef(null)
   const triggerRef = useRef(null)
-
-  const myEmployee =
-    employees.find((employee) => employee.id === user?.id) ??
-    employees.find((employee) => employee.name === user?.name)
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -45,19 +38,11 @@ export function AccountMenu({ showLabel, rowJustify }) {
 
   function handleEdit() {
     setOpen(false)
-    if (!myEmployee) {
-      toast.error("Não foi possível localizar seu cadastro.")
-      return
-    }
-    setEditOpen(true)
+    setProfileOpen(true)
   }
 
   function handlePassword() {
     setOpen(false)
-    if (!myEmployee) {
-      toast.error("Não foi possível localizar seu cadastro.")
-      return
-    }
     setPasswordOpen(true)
   }
 
@@ -103,7 +88,7 @@ export function AccountMenu({ showLabel, rowJustify }) {
             onClick={handleEdit}
           >
             <User size={16} />
-            Editar meus dados
+            Meus dados
           </button>
           <button
             type="button"
@@ -116,8 +101,8 @@ export function AccountMenu({ showLabel, rowJustify }) {
         </div>
       )}
 
-      <EmployeeFormModal open={editOpen} onClose={() => setEditOpen(false)} employee={myEmployee} />
-      <ChangePasswordModal open={passwordOpen} onClose={() => setPasswordOpen(false)} employee={myEmployee} />
+      <MyProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
+      <ChangePasswordModal open={passwordOpen} onClose={() => setPasswordOpen(false)} />
     </div>
   )
 }

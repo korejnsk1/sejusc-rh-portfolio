@@ -66,7 +66,15 @@ export function UsersManagement() {
   async function handleToggleActive(usuario) {
     setTogglingId(usuario.id)
     try {
-      await usuariosApi.updateRoleStatus(usuario.id, { role: usuario.role, ativo: !usuario.ativo })
+      // PUT /api/usuarios/{id} é substituição completa de {nome, cargo,
+      // role, ativo} — manda os 4 de volta (ver API.md), mesmo só
+      // alternando ativo aqui.
+      await usuariosApi.updateRoleStatus(usuario.id, {
+        nome: usuario.nome,
+        cargo: usuario.cargo,
+        role: usuario.role,
+        ativo: !usuario.ativo,
+      })
       logEvent({
         type: usuario.ativo ? "employee_removed" : "employee_updated",
         title: usuario.ativo ? "Usuário desativado" : "Usuário reativado",
@@ -86,7 +94,7 @@ export function UsersManagement() {
     <>
       <Card
         title="Gerenciamento de Usuários"
-        description="Contas com acesso ao sistema SEJUSC-RH."
+        description="Contas com acesso ao sistema SEJUSC RH."
         actions={
           isAdmin ? (
             <Button variant="primary" icon={Plus} onClick={() => setAddModalOpen(true)}>

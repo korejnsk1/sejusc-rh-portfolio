@@ -55,29 +55,6 @@ export function Dashboard() {
         </div>
       </Card>
 
-      <Card
-        title="Estrutura do frontend"
-        description="React + Vite, ícones Lucide, roteamento (react-router-dom) e notificações (Sonner)."
-      >
-        <div className="flex flex-wrap gap-3">
-          <Button
-            variant="secondary"
-            icon={CheckCircle2}
-            onClick={() => toast.success("Operação concluída com sucesso.")}
-          >
-            Toast de sucesso
-          </Button>
-
-          <Button variant="danger" icon={XCircle} onClick={() => toast.error("Algo deu errado.")}>
-            Toast de erro
-          </Button>
-
-          <Button variant="secondary" icon={Loader2} onClick={handlePromiseToast}>
-            Toast de promise
-          </Button>
-        </div>
-      </Card>
-
       <EmployeeFormModal open={employeeModalOpen} onClose={() => setEmployeeModalOpen(false)} />
     </div>
   )
