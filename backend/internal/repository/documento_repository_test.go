@@ -10,7 +10,7 @@ import (
 
 func criarFuncionarioFixture(t *testing.T, funcRepo *FuncionarioRepository, nome string) int64 {
 	t.Helper()
-	id, err := funcRepo.Create(context.Background(), novoFuncionarioTeste(nome, "cpf-fixture-"+nome))
+	id, err := funcRepo.Create(context.Background(), novoFuncionarioTeste(nome, "cpf-fixture-"+nome, nil))
 	if err != nil {
 		t.Fatalf("criando funcionário fixture %q: %v", nome, err)
 	}

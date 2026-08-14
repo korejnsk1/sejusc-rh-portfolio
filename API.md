@@ -147,7 +147,8 @@ preenchidos — não confundir com obrigatório):
 ```jsonc
 {
   "id": 1, "nome": "Joana Servidora", "matricula": "1234", "vinculo": "efetivo",
-  "cargo": "Analista", "funcao": null, "secretaria_lotacao": "GTI",
+  "cargo": "Analista", "funcao": null,
+  "setor_id": 3, "secretaria_lotacao": "GTI", // setor_id é o campo de ESCRITA; secretaria_lotacao é só leitura (nome resolvido — ver seção Setores)
   "status": "ativo", // ativo | ferias | afastado | desligado
   "horario_entrada": "08:00:00", "horario_saida": "14:00:00", "carga_horaria": "30h semanais",
   "cpf": "111.444.777-35", "rg": "...", "orgao_emissor": "...", "pis": "...",
@@ -175,7 +176,7 @@ manda exatamente esse formato, sem conversão nenhuma necessária.
 | `POST /api/funcionarios/{id}/restaurar` | admin/rh | reverte o desligamento |
 
 Filtros de `GET /api/funcionarios` (querystring, todos opcionais):
-`nome` (busca parcial), `cargo`, `secretaria_lotacao`, `status`, `vinculo`
+`nome` (busca parcial), `cargo`, `setor_id`, `status`, `vinculo`
 (exatos), `incluir_desligados=true` (por padrão desligados ficam de fora),
 `limit` (padrão 50, máx 200), `offset`.
 
@@ -198,11 +199,18 @@ admin/rh). `DataNascimento`/`DataTransferencia` também em `"AAAA-MM-DD"`.
 | `POST /api/funcionarios/{id}/ferias` | `{"periodo_aquisicao": "2025-2026", "periodo_utilizacao": "jan/2027"}` → `{"id": N}` |
 | `DELETE /api/funcionarios/{id}/ferias/{feriasID}` | remove |
 | `GET /api/funcionarios/{id}/transferencias` | lista histórico de lotação |
-| `POST /api/funcionarios/{id}/transferencias` | `{"data_transferencia": "...", "de_lotacao": "...", "para_lotacao": "..."}` → `{"id": N}` |
-| `DELETE /api/funcionarios/{id}/transferencias/{transferenciaID}` | remove |
+| `POST /api/funcionarios/{id}/transferencias` | `{"data_transferencia": "...", "para_setor_id": N}` → `{"id": N}` — ver nota abaixo |
+| `DELETE /api/funcionarios/{id}/transferencias/{transferenciaID}` | remove (só o registro de histórico — não desfaz a mudança de setor) |
 
 `404` se `{id}` do funcionário não existir (ou estiver desligado) ao criar
 um sub-recurso.
+
+**`POST .../transferencias` faz duas coisas numa transação só:** grava o
+histórico **e** atualiza `funcionarios.setor_id` de verdade — antes só
+fazia a primeira parte (bug corrigido). O corpo manda só `para_setor_id`
+(precisa existir e estar `ativo` em `/api/setores` — `404`/`400` senão);
+o setor de origem (`de_lotacao` no histórico) é resolvido automaticamente
+a partir do setor atual do funcionário, o cliente não manda isso.
 
 ### Documentos anexados
 
@@ -252,7 +260,8 @@ regra de acesso idênticos, só trocando `/funcionarios` por `/estagiarios`.
 ```jsonc
 {
   "id": 1, "nome": "Carlos Estagiario", "cargo": null,
-  "secretaria_lotacao": "GTI", "curso": "Ciência da Computação",
+  "setor_id": 3, "secretaria_lotacao": "GTI", // mesmo padrão de Funcionário: setor_id na escrita, secretaria_lotacao só leitura
+  "curso": "Ciência da Computação",
   "periodo_ano": null, "turno_modalidade": null, "status": "ativo",
   "ra": "20231234", "cpf": "111.444.777-35",
   "nome_emergencia": "Maria Mae", "parentesco_emergencia": null,
@@ -270,7 +279,7 @@ regra de acesso idênticos, só trocando `/funcionarios` por `/estagiarios`.
 
 | Rota | Papel mínimo |
 |---|---|
-| `GET /api/estagiarios` (`?nome=`, `?curso=`, `?secretaria_lotacao=`, `?status=`, `?incluir_desligados=`, `?limit=`, `?offset=`) | qualquer autenticado |
+| `GET /api/estagiarios` (`?nome=`, `?curso=`, `?setor_id=`, `?status=`, `?incluir_desligados=`, `?limit=`, `?offset=`) | qualquer autenticado |
 | `GET /api/estagiarios/{id}` | qualquer autenticado |
 | `POST /api/estagiarios` | admin/rh |
 | `PUT /api/estagiarios/{id}` (substituição completa, `status` obrigatório) | admin/rh |
@@ -305,6 +314,28 @@ criptografado — é busca rápida, não cadastro completo (esse já existe via
     "cargo": "ESTAGIÁRIO", "secretaria_lotacao": "SEDCA", "status": "arquivado" }
 ] } }
 ```
+
+## Setores
+
+Catálogo de setores/lotações da secretaria — antes um texto livre repetido
+em cada funcionário/estagiário (`secretaria_lotacao`), agora uma entidade
+própria referenciada por `setor_id`. Sem rota de `DELETE`: "remover" um
+setor é desativá-lo (`ativo: false`) — não pode sumir de verdade porque
+funcionários/estagiários já cadastrados apontam pra ele; um setor
+desativado só fica de fora de **novas** atribuições (`400` se tentar usar
+o id dele em `POST/PUT` de funcionário/estagiário/transferência), quem já
+estava nele continua normalmente.
+
+```json
+// Setor
+{ "id": 3, "nome": "GTI", "ativo": true, "created_at": "...", "updated_at": "..." }
+```
+
+| Rota | Papel mínimo | Descrição |
+|---|---|---|
+| `GET /api/setores` (opcional `?ativo=true\|false`) | qualquer autenticado | lista — leitura livre, usada nos formulários de funcionário/estagiário |
+| `POST /api/setores` — `{"nome": "..."}` | admin/rh | cria → `{"id": N}`. `409` se o nome já existir |
+| `PUT /api/setores/{id}` — `{"nome": "...", "ativo": true\|false}` | admin/rh | substituição completa (nome + ativo) |
 
 ## Feriados
 
@@ -354,7 +385,7 @@ ainda não foi implementada.
 |---|---|---|
 | `POST /api/funcionarios/{id}/frequencia/gerar?ano=&mes=` | admin/rh | gera (ou regenera, sobrescrevendo) a folha daquele mês → `{"id", "caminho"}` |
 | `GET /api/funcionarios/{id}/frequencia?ano=&mes=` | qualquer autenticado | baixa o PDF (`application/pdf`); `404` se ainda não foi gerado |
-| `POST /api/frequencia/zip?ano=&mes=&secretaria_lotacao=` | admin/rh | gera a folha de cada funcionário ativo da lotação (reaproveitando as que já existem) e empacota num `.zip` → `{"id", "caminho", "total_funcionarios"}` |
+| `POST /api/frequencia/zip?ano=&mes=&setor_id=` | admin/rh | gera a folha de cada funcionário ativo do setor (reaproveitando as que já existem) e empacota num `.zip` → `{"id", "caminho", "total_funcionarios"}`. `setor_id` precisa existir (`404` senão) — não precisa estar `ativo`: é leitura, não atribuição nova |
 | `GET /api/frequencia/zip` (`?mes=`, `?ano=`, `?secretaria_lotacao=`, `?limit=`, `?offset=`) | qualquer autenticado | lista os lotes já gerados |
 | `GET /api/frequencia/zip/{id}` | qualquer autenticado | baixa o `.zip` (`application/zip`) |
 

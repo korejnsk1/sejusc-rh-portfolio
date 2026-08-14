@@ -7,12 +7,20 @@ import "time"
 // para o espelho da tabela (com colunas *_enc) usado apenas dentro do
 // repository.
 type Funcionario struct {
-	ID                BigID   `json:"id"`
-	Nome              string  `json:"nome"`
-	Matricula         *string `json:"matricula,omitempty"`
-	Vinculo           *string `json:"vinculo,omitempty"`
-	Cargo             *string `json:"cargo,omitempty"`
-	Funcao            *string `json:"funcao,omitempty"`
+	ID        BigID   `json:"id"`
+	Nome      string  `json:"nome"`
+	Matricula *string `json:"matricula,omitempty"`
+	Vinculo   *string `json:"vinculo,omitempty"`
+	Cargo     *string `json:"cargo,omitempty"`
+	Funcao    *string `json:"funcao,omitempty"`
+
+	// SetorID é o campo de ESCRITA (POST/PUT) — referencia setores.id.
+	// SecretariaLotacao é só de LEITURA: nome do setor resolvido via JOIN
+	// no repository, nunca uma coluna própria de funcionarios (ver
+	// migrations/000004_setores). Mantido no JSON pra não quebrar telas
+	// que só exibem (lista/busca/detalhe) — só formulários de
+	// criar/editar precisam trocar pra usar setor_id.
+	SetorID           *int64  `json:"setor_id,omitempty"`
 	SecretariaLotacao *string `json:"secretaria_lotacao,omitempty"`
 	Status            string  `json:"status"`
 
@@ -59,14 +67,19 @@ type BigID = int64
 // aparecem apenas como *_enc (ciphertext) — a decriptografia acontece
 // exclusivamente dentro do repository, nunca em handlers/services.
 type FuncionarioRow struct {
-	ID                int64   `db:"id"`
-	Nome              string  `db:"nome"`
-	Matricula         *string `db:"matricula"`
-	Vinculo           *string `db:"vinculo"`
-	Cargo             *string `db:"cargo"`
-	Funcao            *string `db:"funcao"`
-	SecretariaLotacao *string `db:"secretaria_lotacao"`
-	Status            string  `db:"status"`
+	ID        int64   `db:"id"`
+	Nome      string  `db:"nome"`
+	Matricula *string `db:"matricula"`
+	Vinculo   *string `db:"vinculo"`
+	Cargo     *string `db:"cargo"`
+	Funcao    *string `db:"funcao"`
+
+	// SetorID é a coluna de verdade; SetorNome só existe quando o SELECT
+	// faz JOIN setores (ver funcionarioColumns) — populado como
+	// `s.nome AS setor_nome`.
+	SetorID   *int64  `db:"setor_id"`
+	SetorNome *string `db:"setor_nome"`
+	Status    string  `db:"status"`
 
 	HorarioEntrada *string `db:"horario_entrada"`
 	HorarioSaida   *string `db:"horario_saida"`

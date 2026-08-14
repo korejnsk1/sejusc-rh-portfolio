@@ -102,10 +102,11 @@ func main() {
 	blindKey := cfg.BlindIndexKey
 
 	imp := &importer{
-		src:            src,
-		enc:            enc,
-		blindKey:       blindKey,
-		cpfHashesVisto: map[string]map[string]bool{}, // tabela -> hash -> visto
+		src:             src,
+		enc:             enc,
+		blindKey:        blindKey,
+		cpfHashesVisto:  map[string]map[string]bool{}, // tabela -> hash -> visto
+		setorIDsPorNome: map[string]int64{},
 	}
 
 	tx, err := dst.Beginx()
@@ -247,6 +248,13 @@ type importer struct {
 	// registro, mas não perde o dado).
 	cpfHashesVisto map[string]map[string]bool
 
+	// setorIDsPorNome faz o get-or-create de setores (antes um VARCHAR
+	// livre em funcionarios/estagiarios, agora uma tabela própria — ver
+	// migrations/000004_setores) durante a importação: cacheia o id já
+	// resolvido pra cada nome de lotação visto, pra não repetir a
+	// consulta a cada linha. Ver resolverSetorID em tables.go.
+	setorIDsPorNome map[string]int64
+
 	avisos []string
 }
 
@@ -305,6 +313,34 @@ func (imp *importer) encPtr(ns sql.NullString) (*string, error) {
 		return nil, err
 	}
 	return &v, nil
+}
+
+// resolverSetorID resolve o id do setor a partir do nome livre vindo do
+// V3 (get-or-create): reaproveita o id já cacheado se esse nome já foi
+// visto nesta importação; senão, insere um setor novo — ou, se outra
+// linha já inseriu esse mesmo nome primeiro, recupera o id existente via
+// o idiom `ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)` (atômico,
+// sem race mesmo sem o cache). Nome vazio/nulo devolve nil (funcionário/
+// estagiário sem setor).
+func (imp *importer) resolverSetorID(tx *sqlx.Tx, nome sql.NullString) (*int64, error) {
+	if !nome.Valid || strings.TrimSpace(nome.String) == "" {
+		return nil, nil
+	}
+	n := strings.TrimSpace(nome.String)
+	if id, ok := imp.setorIDsPorNome[n]; ok {
+		return &id, nil
+	}
+
+	res, err := tx.Exec(`INSERT INTO setores (nome) VALUES (?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`, n)
+	if err != nil {
+		return nil, fmt.Errorf("resolvendo setor %q: %w", n, err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return nil, fmt.Errorf("obtendo id do setor %q: %w", n, err)
+	}
+	imp.setorIDsPorNome[n] = id
+	return &id, nil
 }
 
 func nullStrPtr(ns sql.NullString) *string {

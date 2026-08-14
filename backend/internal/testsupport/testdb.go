@@ -90,7 +90,7 @@ func truncateAll(db *sqlx.DB) error {
 		"audit_logs", "arquivos_pdf", "arquivos_zip", "documentos",
 		"document_templates", "beneficiarios", "funcionario_ferias",
 		"funcionario_transferencias", "feriados_municipais",
-		"estagiarios", "funcionarios", "usuarios",
+		"estagiarios", "funcionarios", "usuarios", "setores",
 	}
 	if _, err := db.Exec("SET FOREIGN_KEY_CHECKS=0"); err != nil {
 		return err

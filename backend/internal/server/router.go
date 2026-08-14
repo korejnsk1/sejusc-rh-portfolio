@@ -26,6 +26,7 @@ type Dependencies struct {
 	Estagiario     *handlers.EstagiarioHandler
 	AuditLog       *handlers.AuditLogHandler
 	Feriado        *handlers.FeriadoHandler
+	Setor          *handlers.SetorHandler
 	Frequencia     *handlers.FrequenciaHandler
 	Dashboard      *handlers.DashboardHandler
 	Documento      *handlers.DocumentoHandler
@@ -146,6 +147,20 @@ func NewRouter(d Dependencies) http.Handler {
 					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
 					r.Post("/", d.Feriado.Create)
 					r.Delete("/{id}", d.Feriado.Delete)
+				})
+			})
+
+			// Setores: leitura livre (usado nos formulários de
+			// funcionário/estagiário e na tela de gestão de setores),
+			// escrita só admin/rh — mesmo padrão de /feriados. Sem rota de
+			// DELETE (ver SetorHandler.Update): desativar é a forma de
+			// "remover" um setor sem quebrar a FK de quem já está nele.
+			r.Route("/setores", func(r chi.Router) {
+				r.Get("/", d.Setor.List)
+				r.Group(func(r chi.Router) {
+					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
+					r.Post("/", d.Setor.Create)
+					r.Put("/{id}", d.Setor.Update)
 				})
 			})
 

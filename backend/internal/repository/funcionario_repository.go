@@ -26,18 +26,32 @@ func NewFuncionarioRepository(db *sqlx.DB, enc *crypto.Encryptor, blindIndexKey 
 	return &FuncionarioRepository{db: db, enc: enc, blindIndexKey: blindIndexKey}
 }
 
+// funcionarioColumns qualifica tudo com "funcionarios." (inclusive nas
+// colunas que não colidem) porque setor_nome vem de um LEFT JOIN em
+// setores, que também tem uma coluna "nome" — sem qualificar, "nome"
+// sozinho ficaria ambíguo depois do join.
 const funcionarioColumns = `
-	id, nome, matricula, vinculo, cargo, funcao, secretaria_lotacao, status,
-	horario_entrada, horario_saida, carga_horaria,
-	cpf_enc, cpf_hash, rg_enc, orgao_emissor_enc, pis_enc, titulo_eleitor_enc,
-	endereco_enc, telefone_enc, contato_emergencia_enc, nome_pai_enc, nome_mae_enc,
-	vencimento_salario_enc, data_nascimento, sexo, estado_civil,
-	data_admissao, cadastrado_por, created_at, updated_at, deleted_at
+	funcionarios.id, funcionarios.nome, funcionarios.matricula, funcionarios.vinculo,
+	funcionarios.cargo, funcionarios.funcao, funcionarios.setor_id, setores.nome AS setor_nome,
+	funcionarios.status,
+	funcionarios.horario_entrada, funcionarios.horario_saida, funcionarios.carga_horaria,
+	funcionarios.cpf_enc, funcionarios.cpf_hash, funcionarios.rg_enc, funcionarios.orgao_emissor_enc,
+	funcionarios.pis_enc, funcionarios.titulo_eleitor_enc,
+	funcionarios.endereco_enc, funcionarios.telefone_enc, funcionarios.contato_emergencia_enc,
+	funcionarios.nome_pai_enc, funcionarios.nome_mae_enc,
+	funcionarios.vencimento_salario_enc, funcionarios.data_nascimento, funcionarios.sexo, funcionarios.estado_civil,
+	funcionarios.data_admissao, funcionarios.cadastrado_por,
+	funcionarios.created_at, funcionarios.updated_at, funcionarios.deleted_at
 `
+
+// funcionarioFrom: LEFT JOIN (não INNER) porque setor_id é opcional —
+// um funcionário sem setor atribuído ainda precisa aparecer nas
+// listagens/buscas.
+const funcionarioFrom = `FROM funcionarios LEFT JOIN setores ON setores.id = funcionarios.setor_id`
 
 func (r *FuncionarioRepository) FindByID(ctx context.Context, id int64) (*models.Funcionario, error) {
 	var row models.FuncionarioRow
-	err := r.db.GetContext(ctx, &row, `SELECT `+funcionarioColumns+` FROM funcionarios WHERE id = ? AND deleted_at IS NULL`, id)
+	err := r.db.GetContext(ctx, &row, `SELECT `+funcionarioColumns+` `+funcionarioFrom+` WHERE funcionarios.id = ? AND funcionarios.deleted_at IS NULL`, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -53,7 +67,7 @@ func (r *FuncionarioRepository) FindByID(ctx context.Context, id int64) (*models
 func (r *FuncionarioRepository) FindByCPF(ctx context.Context, cpf string) (*models.Funcionario, error) {
 	hash := crypto.BlindIndex(r.blindIndexKey, cpf)
 	var row models.FuncionarioRow
-	err := r.db.GetContext(ctx, &row, `SELECT `+funcionarioColumns+` FROM funcionarios WHERE cpf_hash = ? AND deleted_at IS NULL`, hash)
+	err := r.db.GetContext(ctx, &row, `SELECT `+funcionarioColumns+` `+funcionarioFrom+` WHERE funcionarios.cpf_hash = ? AND funcionarios.deleted_at IS NULL`, hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -64,11 +78,12 @@ func (r *FuncionarioRepository) FindByCPF(ctx context.Context, cpf string) (*mod
 }
 
 // FuncionarioFilter reúne os filtros opcionais de List — campo vazio
-// (string) ou false (IncluirDesligados) significa "sem filtro".
+// (string), nil (SetorID) ou false (IncluirDesligados) significa "sem
+// filtro".
 type FuncionarioFilter struct {
 	Nome              string // LIKE %nome%, case-insensitive (collation do schema já é _ci)
 	Cargo             string
-	SecretariaLotacao string
+	SetorID           *int64
 	Status            string
 	Vinculo           string
 	IncluirDesligados bool // se true, inclui registros com deleted_at preenchido
@@ -84,26 +99,26 @@ func (r *FuncionarioRepository) List(ctx context.Context, f FuncionarioFilter) (
 	args := []any{}
 
 	if !f.IncluirDesligados {
-		where += " AND deleted_at IS NULL"
+		where += " AND funcionarios.deleted_at IS NULL"
 	}
 	if f.Nome != "" {
-		where += " AND nome LIKE ?"
+		where += " AND funcionarios.nome LIKE ?"
 		args = append(args, "%"+f.Nome+"%")
 	}
 	if f.Cargo != "" {
-		where += " AND cargo = ?"
+		where += " AND funcionarios.cargo = ?"
 		args = append(args, f.Cargo)
 	}
-	if f.SecretariaLotacao != "" {
-		where += " AND secretaria_lotacao = ?"
-		args = append(args, f.SecretariaLotacao)
+	if f.SetorID != nil {
+		where += " AND funcionarios.setor_id = ?"
+		args = append(args, *f.SetorID)
 	}
 	if f.Status != "" {
-		where += " AND status = ?"
+		where += " AND funcionarios.status = ?"
 		args = append(args, f.Status)
 	}
 	if f.Vinculo != "" {
-		where += " AND vinculo = ?"
+		where += " AND funcionarios.vinculo = ?"
 		args = append(args, f.Vinculo)
 	}
 
@@ -113,7 +128,7 @@ func (r *FuncionarioRepository) List(ctx context.Context, f FuncionarioFilter) (
 	}
 
 	var rows []models.FuncionarioRow
-	query := "SELECT " + funcionarioColumns + " FROM funcionarios " + where + " ORDER BY nome LIMIT ? OFFSET ?"
+	query := "SELECT " + funcionarioColumns + " " + funcionarioFrom + " " + where + " ORDER BY funcionarios.nome LIMIT ? OFFSET ?"
 	if err := r.db.SelectContext(ctx, &rows, query, append(args, f.Limit, f.Offset)...); err != nil {
 		return nil, 0, fmt.Errorf("repository: listar funcionarios: %w", err)
 	}
@@ -137,7 +152,7 @@ func (r *FuncionarioRepository) Create(ctx context.Context, f *models.Funcionari
 
 	res, err := r.db.ExecContext(ctx, `
 		INSERT INTO funcionarios (
-			nome, matricula, vinculo, cargo, funcao, secretaria_lotacao, status,
+			nome, matricula, vinculo, cargo, funcao, setor_id, status,
 			horario_entrada, horario_saida, carga_horaria,
 			cpf_enc, cpf_hash, rg_enc, orgao_emissor_enc, pis_enc, titulo_eleitor_enc,
 			endereco_enc, telefone_enc, contato_emergencia_enc, nome_pai_enc, nome_mae_enc,
@@ -152,7 +167,7 @@ func (r *FuncionarioRepository) Create(ctx context.Context, f *models.Funcionari
 			?, ?
 		)
 	`,
-		f.Nome, f.Matricula, f.Vinculo, f.Cargo, f.Funcao, f.SecretariaLotacao, f.Status,
+		f.Nome, f.Matricula, f.Vinculo, f.Cargo, f.Funcao, f.SetorID, f.Status,
 		f.HorarioEntrada, f.HorarioSaida, f.CargaHoraria,
 		nullableStr(enc.cpf), nullableStr(hash.cpf), nullableStr(enc.rg), nullableStr(enc.orgaoEmissor), nullableStr(enc.pis), nullableStr(enc.tituloEleitor),
 		nullableStr(enc.endereco), nullableStr(enc.telefone), nullableStr(enc.contatoEmergencia), nullableStr(enc.nomePai), nullableStr(enc.nomeMae),
@@ -180,7 +195,7 @@ func (r *FuncionarioRepository) Update(ctx context.Context, id int64, f *models.
 
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE funcionarios SET
-			nome = ?, matricula = ?, vinculo = ?, cargo = ?, funcao = ?, secretaria_lotacao = ?, status = ?,
+			nome = ?, matricula = ?, vinculo = ?, cargo = ?, funcao = ?, setor_id = ?, status = ?,
 			horario_entrada = ?, horario_saida = ?, carga_horaria = ?,
 			cpf_enc = ?, cpf_hash = ?, rg_enc = ?, orgao_emissor_enc = ?, pis_enc = ?, titulo_eleitor_enc = ?,
 			endereco_enc = ?, telefone_enc = ?, contato_emergencia_enc = ?, nome_pai_enc = ?, nome_mae_enc = ?,
@@ -188,7 +203,7 @@ func (r *FuncionarioRepository) Update(ctx context.Context, id int64, f *models.
 			data_admissao = ?
 		WHERE id = ? AND deleted_at IS NULL
 	`,
-		f.Nome, f.Matricula, f.Vinculo, f.Cargo, f.Funcao, f.SecretariaLotacao, f.Status,
+		f.Nome, f.Matricula, f.Vinculo, f.Cargo, f.Funcao, f.SetorID, f.Status,
 		f.HorarioEntrada, f.HorarioSaida, f.CargaHoraria,
 		nullableStr(enc.cpf), nullableStr(hash.cpf), nullableStr(enc.rg), nullableStr(enc.orgaoEmissor), nullableStr(enc.pis), nullableStr(enc.tituloEleitor),
 		nullableStr(enc.endereco), nullableStr(enc.telefone), nullableStr(enc.contatoEmergencia), nullableStr(enc.nomePai), nullableStr(enc.nomeMae),
@@ -335,7 +350,8 @@ func (r *FuncionarioRepository) decrypt(row models.FuncionarioRow) (*models.Func
 		Vinculo:           row.Vinculo,
 		Cargo:             row.Cargo,
 		Funcao:            row.Funcao,
-		SecretariaLotacao: row.SecretariaLotacao,
+		SetorID:           row.SetorID,
+		SecretariaLotacao: row.SetorNome,
 		Status:            row.Status,
 		HorarioEntrada:    row.HorarioEntrada,
 		HorarioSaida:      row.HorarioSaida,

@@ -25,6 +25,7 @@ type FuncionarioSubrecursosHandler struct {
 	beneficiarios  *repository.BeneficiarioRepository
 	ferias         *repository.FeriasRepository
 	transferencias *repository.TransferenciaRepository
+	setores        *repository.SetorRepository
 	audit          *audit.Logger
 }
 
@@ -33,6 +34,7 @@ func NewFuncionarioSubrecursosHandler(
 	beneficiarios *repository.BeneficiarioRepository,
 	ferias *repository.FeriasRepository,
 	transferencias *repository.TransferenciaRepository,
+	setores *repository.SetorRepository,
 	auditLogger *audit.Logger,
 ) *FuncionarioSubrecursosHandler {
 	return &FuncionarioSubrecursosHandler{
@@ -40,6 +42,7 @@ func NewFuncionarioSubrecursosHandler(
 		beneficiarios:  beneficiarios,
 		ferias:         ferias,
 		transferencias: transferencias,
+		setores:        setores,
 		audit:          auditLogger,
 	}
 }
@@ -208,6 +211,12 @@ func (h *FuncionarioSubrecursosHandler) ListTransferencias(w http.ResponseWriter
 	response.JSON(w, http.StatusOK, out)
 }
 
+// CreateTransferencia registra uma mudança de lotação E move o
+// funcionário pro novo setor de fato — o corpo manda só o destino
+// (para_setor_id); o setor de origem é resolvido automaticamente a
+// partir do setor ATUAL do funcionário (o cliente não pode "mentir"
+// sobre de onde estava vindo). Ver
+// TransferenciaRepository.CriarERealocar.
 func (h *FuncionarioSubrecursosHandler) CreateTransferencia(w http.ResponseWriter, r *http.Request) {
 	funcionarioID, err := parseIDParam(r)
 	if err != nil {
@@ -223,9 +232,17 @@ func (h *FuncionarioSubrecursosHandler) CreateTransferencia(w http.ResponseWrite
 		response.Error(w, http.StatusBadRequest, "corpo da requisição inválido")
 		return
 	}
+	if t.ParaSetorID == nil {
+		response.Error(w, http.StatusBadRequest, "para_setor_id é obrigatório")
+		return
+	}
+	novoSetor, ok := resolverSetorAtivo(r.Context(), w, r, h.setores, t.ParaSetorID)
+	if !ok {
+		return
+	}
 	t.FuncionarioID = funcionarioID
 
-	id, err := h.transferencias.Create(r.Context(), &t)
+	id, err := h.transferencias.CriarERealocar(r.Context(), &t, novoSetor.ID, novoSetor.Nome)
 	if err != nil {
 		response.ServerError(w, r, err, "erro ao registrar transferência")
 		return

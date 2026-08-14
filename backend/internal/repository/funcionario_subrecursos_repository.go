@@ -112,15 +112,62 @@ func (r *TransferenciaRepository) ListByFuncionario(ctx context.Context, funcion
 	return out, nil
 }
 
-func (r *TransferenciaRepository) Create(ctx context.Context, t *models.FuncionarioTransferencia) (int64, error) {
-	res, err := r.db.ExecContext(ctx, `
+// CriarERealocar registra uma transferência E move o funcionário pro novo
+// setor, numa transação só — sem isso, criar o histórico não tinha
+// nenhum efeito no setor atual do funcionário (bug real encontrado ao
+// investigar "mudança de setor"; ver comentário em
+// models.FuncionarioTransferencia).
+//
+// novoSetorID/novoSetorNome já vêm resolvidos e validados pelo handler
+// (existe, está ativo) — este método não repete essa checagem de regra
+// de negócio, só persiste. de_lotacao é lido do setor ATUAL do
+// funcionário aqui dentro (com FOR UPDATE, pra não perder uma corrida
+// com outra transferência concorrente do mesmo funcionário) — o cliente
+// nunca manda o "de", evita que minta sobre de onde estava vindo.
+func (r *TransferenciaRepository) CriarERealocar(ctx context.Context, t *models.FuncionarioTransferencia, novoSetorID int64, novoSetorNome string) (int64, error) {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("repository: iniciar transação de transferência: %w", err)
+	}
+	// Rollback após um Commit bem-sucedido é um no-op documentado do
+	// database/sql (retorna sql.ErrTxDone, que ignoramos de propósito) —
+	// padrão recomendado pra garantir que a transação sempre feche, sem
+	// precisar de rollback explícito em cada `return` de erro acima.
+	defer tx.Rollback()
+
+	var deLotacao *string
+	err = tx.GetContext(ctx, &deLotacao, `
+		SELECT s.nome FROM funcionarios f
+		LEFT JOIN setores s ON s.id = f.setor_id
+		WHERE f.id = ? FOR UPDATE
+	`, t.FuncionarioID)
+	if err != nil {
+		return 0, fmt.Errorf("repository: buscar setor atual do funcionario: %w", err)
+	}
+
+	t.DeLotacao = deLotacao
+	t.ParaLotacao = &novoSetorNome
+
+	res, err := tx.ExecContext(ctx, `
 		INSERT INTO funcionario_transferencias (funcionario_id, data_transferencia, de_lotacao, para_lotacao)
 		VALUES (?, ?, ?, ?)
 	`, t.FuncionarioID, t.DataTransferencia, t.DeLotacao, t.ParaLotacao)
 	if err != nil {
 		return 0, fmt.Errorf("repository: inserir transferencia: %w", err)
 	}
-	return res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("repository: obter id da transferencia: %w", err)
+	}
+
+	if _, err := tx.ExecContext(ctx, `UPDATE funcionarios SET setor_id = ? WHERE id = ?`, novoSetorID, t.FuncionarioID); err != nil {
+		return 0, fmt.Errorf("repository: atualizar setor do funcionario: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("repository: confirmar transferência: %w", err)
+	}
+	return id, nil
 }
 
 func (r *TransferenciaRepository) Delete(ctx context.Context, funcionarioID, id int64) error {

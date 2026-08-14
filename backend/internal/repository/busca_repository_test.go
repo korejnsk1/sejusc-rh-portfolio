@@ -14,7 +14,7 @@ func TestBuscaRepository_Buscar(t *testing.T) {
 	repo := NewBuscaRepository(db)
 	ctx := context.Background()
 
-	f := novoFuncionarioTeste("Ana Paula Assessor", "cpf-busca-1")
+	f := novoFuncionarioTeste("Ana Paula Assessor", "cpf-busca-1", nil)
 	matricula := "MAT-BUSCA-1"
 	f.Matricula = &matricula
 	if _, err := funcRepo.Create(ctx, f); err != nil {
@@ -28,7 +28,7 @@ func TestBuscaRepository_Buscar(t *testing.T) {
 
 	// Não deveria aparecer em nenhuma busca por "Assessor": funcionário
 	// desligado (soft delete) e um terceiro registro sem relação nenhuma.
-	fSemRelacao := novoFuncionarioTeste("Carlos Sem Relacao", "cpf-busca-2")
+	fSemRelacao := novoFuncionarioTeste("Carlos Sem Relacao", "cpf-busca-2", nil)
 	cargoDiferente := "MOTORISTA" // não deve casar com a busca por "Assessor" abaixo
 	fSemRelacao.Cargo = &cargoDiferente
 	idDesligado, err := funcRepo.Create(ctx, fSemRelacao)

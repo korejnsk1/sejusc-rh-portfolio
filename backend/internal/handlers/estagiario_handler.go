@@ -15,12 +15,13 @@ import (
 )
 
 type EstagiarioHandler struct {
-	repo  *repository.EstagiarioRepository
-	audit *audit.Logger
+	repo    *repository.EstagiarioRepository
+	setores *repository.SetorRepository
+	audit   *audit.Logger
 }
 
-func NewEstagiarioHandler(repo *repository.EstagiarioRepository, audit *audit.Logger) *EstagiarioHandler {
-	return &EstagiarioHandler{repo: repo, audit: audit}
+func NewEstagiarioHandler(repo *repository.EstagiarioRepository, setores *repository.SetorRepository, audit *audit.Logger) *EstagiarioHandler {
+	return &EstagiarioHandler{repo: repo, setores: setores, audit: audit}
 }
 
 // resumoEstagiario espelha resumoFuncionario — só dados não sensíveis.
@@ -38,7 +39,7 @@ type listEstagiariosResponse struct {
 }
 
 // List segue o mesmo contrato de FuncionarioHandler.List: ?nome=, ?curso=,
-// ?secretaria_lotacao=, ?status=, ?incluir_desligados=, ?limit=, ?offset=.
+// ?setor_id=, ?status=, ?incluir_desligados=, ?limit=, ?offset=.
 func (h *EstagiarioHandler) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 
@@ -52,10 +53,16 @@ func (h *EstagiarioHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	incluirDesligados, _ := strconv.ParseBool(q.Get("incluir_desligados"))
 
+	setorID, err := parseSetorIDParam(q.Get("setor_id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "setor_id inválido")
+		return
+	}
+
 	filter := repository.EstagiarioFilter{
 		Nome:              q.Get("nome"),
 		Curso:             q.Get("curso"),
-		SecretariaLotacao: q.Get("secretaria_lotacao"),
+		SetorID:           setorID,
 		Status:            q.Get("status"),
 		IncluirDesligados: incluirDesligados,
 		Limit:             limit,
@@ -99,6 +106,9 @@ func (h *EstagiarioHandler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, msg)
 		return
 	}
+	if _, ok := resolverSetorAtivo(r.Context(), w, r, h.setores, e.SetorID); !ok {
+		return
+	}
 	if e.Status == "" {
 		e.Status = "ativo"
 	}
@@ -137,6 +147,9 @@ func (h *EstagiarioHandler) Update(w http.ResponseWriter, r *http.Request) {
 	// pode passar batido e apagar o status atual do registro.
 	if e.Status == "" {
 		response.Error(w, http.StatusBadRequest, "status é obrigatório na atualização")
+		return
+	}
+	if _, ok := resolverSetorAtivo(r.Context(), w, r, h.setores, e.SetorID); !ok {
 		return
 	}
 

@@ -6,9 +6,13 @@ import "time"
 // dentro da aplicação. Ver EstagiarioRow para o espelho da tabela (colunas
 // *_enc) usado só dentro do repository.
 type Estagiario struct {
-	ID                BigID   `json:"id"`
-	Nome              string  `json:"nome"`
-	Cargo             *string `json:"cargo,omitempty"`
+	ID    BigID   `json:"id"`
+	Nome  string  `json:"nome"`
+	Cargo *string `json:"cargo,omitempty"`
+
+	// Ver o comentário equivalente em Funcionario: SetorID é o campo de
+	// escrita, SecretariaLotacao é só leitura (JOIN no repository).
+	SetorID           *int64  `json:"setor_id,omitempty"`
 	SecretariaLotacao *string `json:"secretaria_lotacao,omitempty"`
 	Curso             *string `json:"curso,omitempty"`
 	PeriodoAno        *string `json:"periodo_ano,omitempty"`
@@ -47,14 +51,16 @@ type Estagiario struct {
 
 // EstagiarioRow espelha a tabela `estagiarios`.
 type EstagiarioRow struct {
-	ID                int64   `db:"id"`
-	Nome              string  `db:"nome"`
-	Cargo             *string `db:"cargo"`
-	SecretariaLotacao *string `db:"secretaria_lotacao"`
-	Curso             *string `db:"curso"`
-	PeriodoAno        *string `db:"periodo_ano"`
-	TurnoModalidade   *string `db:"turno_modalidade"`
-	Status            string  `db:"status"`
+	ID    int64   `db:"id"`
+	Nome  string  `db:"nome"`
+	Cargo *string `db:"cargo"`
+
+	SetorID         *int64  `db:"setor_id"`
+	SetorNome       *string `db:"setor_nome"`
+	Curso           *string `db:"curso"`
+	PeriodoAno      *string `db:"periodo_ano"`
+	TurnoModalidade *string `db:"turno_modalidade"`
+	Status          string  `db:"status"`
 
 	RAEnc                *string `db:"ra_enc"`
 	CPFEnc               *string `db:"cpf_enc"`

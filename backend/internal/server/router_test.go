@@ -39,6 +39,7 @@ type testApp struct {
 	usuarios     *repository.UsuarioRepository
 	funcionarios *repository.FuncionarioRepository
 	estagiarios  *repository.EstagiarioRepository
+	setores      *repository.SetorRepository
 }
 
 // newTestApp monta a app de teste com rate limit generoso (não deveria
@@ -66,6 +67,7 @@ func newTestAppComRateLimit(t *testing.T, requestsPerMinute, burst int) *testApp
 	auditLogRepo := repository.NewAuditLogRepository(db)
 	auditLogger := audit.NewLogger(auditLogRepo)
 	feriadoRepo := repository.NewFeriadoRepository(db)
+	setorRepo := repository.NewSetorRepository(db)
 	arquivoPDFRepo := repository.NewArquivoPDFRepository(db)
 	arquivoZipRepo := repository.NewArquivoZipRepository(db)
 	dashboardRepo := repository.NewDashboardRepository(db)
@@ -89,15 +91,16 @@ func newTestAppComRateLimit(t *testing.T, requestsPerMinute, burst int) *testApp
 		Health:      handlers.NewHealthHandler(db),
 		Auth:        handlers.NewAuthHandler(usuarioRepo, auditLogger, cfg.JWTSecret, cfg.JWTAccessTTL, cfg.JWTRefreshTTL),
 		Usuario:     handlers.NewUsuarioHandler(usuarioRepo, auditLogger),
-		Funcionario: handlers.NewFuncionarioHandler(funcionarioRepo, auditLogger),
+		Funcionario: handlers.NewFuncionarioHandler(funcionarioRepo, setorRepo, auditLogger),
 		FuncionarioSub: handlers.NewFuncionarioSubrecursosHandler(
-			funcionarioRepo, beneficiarioRepo, feriasRepo, transferenciaRepo, auditLogger,
+			funcionarioRepo, beneficiarioRepo, feriasRepo, transferenciaRepo, setorRepo, auditLogger,
 		),
-		Estagiario: handlers.NewEstagiarioHandler(estagiarioRepo, auditLogger),
+		Estagiario: handlers.NewEstagiarioHandler(estagiarioRepo, setorRepo, auditLogger),
 		AuditLog:   handlers.NewAuditLogHandler(auditLogRepo),
 		Feriado:    handlers.NewFeriadoHandler(feriadoRepo, auditLogger),
+		Setor:      handlers.NewSetorHandler(setorRepo, auditLogger),
 		Frequencia: handlers.NewFrequenciaHandler(
-			funcionarioRepo, feriadoRepo, arquivoPDFRepo, arquivoZipRepo, storage, auditLogger,
+			funcionarioRepo, feriadoRepo, arquivoPDFRepo, arquivoZipRepo, setorRepo, storage, auditLogger,
 		),
 		Dashboard: handlers.NewDashboardHandler(dashboardRepo),
 		Documento: handlers.NewDocumentoHandler(documentoRepo, funcionarioRepo, estagiarioRepo, documentoStorage, auditLogger),
@@ -107,6 +110,7 @@ func newTestAppComRateLimit(t *testing.T, requestsPerMinute, burst int) *testApp
 	return &testApp{
 		router: NewRouter(deps), cfg: cfg,
 		usuarios: usuarioRepo, funcionarios: funcionarioRepo, estagiarios: estagiarioRepo,
+		setores: setorRepo,
 	}
 }
 

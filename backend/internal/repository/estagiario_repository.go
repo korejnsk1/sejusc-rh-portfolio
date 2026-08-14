@@ -26,18 +26,28 @@ func NewEstagiarioRepository(db *sqlx.DB, enc *crypto.Encryptor, blindIndexKey [
 	return &EstagiarioRepository{db: db, enc: enc, blindIndexKey: blindIndexKey}
 }
 
+// estagiarioColumns qualifica tudo com "estagiarios." pelo mesmo motivo
+// de funcionarioColumns: setor_nome vem de um LEFT JOIN em setores, que
+// também tem uma coluna "nome".
 const estagiarioColumns = `
-	id, nome, cargo, secretaria_lotacao, curso, periodo_ano, turno_modalidade, status,
-	ra_enc, cpf_enc, cpf_hash, nome_emergencia_enc, parentesco_emergencia, contato_emergencia_enc,
-	banco_enc, agencia_enc, conta_corrente_enc, valor_bolsa_enc, auxilio_transporte_enc,
-	etnia_raca, tipo_sanguineo, estado_civil, pcd, tipo_deficiencia, laudo_medico,
-	data_inicio_curso, data_fim_curso, inicio_contrato, final_contrato,
-	data_inicio_estagio, data_fim_estagio, cadastrado_por, created_at, updated_at, deleted_at
+	estagiarios.id, estagiarios.nome, estagiarios.cargo, estagiarios.setor_id, setores.nome AS setor_nome,
+	estagiarios.curso, estagiarios.periodo_ano, estagiarios.turno_modalidade, estagiarios.status,
+	estagiarios.ra_enc, estagiarios.cpf_enc, estagiarios.cpf_hash, estagiarios.nome_emergencia_enc,
+	estagiarios.parentesco_emergencia, estagiarios.contato_emergencia_enc,
+	estagiarios.banco_enc, estagiarios.agencia_enc, estagiarios.conta_corrente_enc,
+	estagiarios.valor_bolsa_enc, estagiarios.auxilio_transporte_enc,
+	estagiarios.etnia_raca, estagiarios.tipo_sanguineo, estagiarios.estado_civil,
+	estagiarios.pcd, estagiarios.tipo_deficiencia, estagiarios.laudo_medico,
+	estagiarios.data_inicio_curso, estagiarios.data_fim_curso, estagiarios.inicio_contrato, estagiarios.final_contrato,
+	estagiarios.data_inicio_estagio, estagiarios.data_fim_estagio,
+	estagiarios.cadastrado_por, estagiarios.created_at, estagiarios.updated_at, estagiarios.deleted_at
 `
+
+const estagiarioFrom = `FROM estagiarios LEFT JOIN setores ON setores.id = estagiarios.setor_id`
 
 func (r *EstagiarioRepository) FindByID(ctx context.Context, id int64) (*models.Estagiario, error) {
 	var row models.EstagiarioRow
-	err := r.db.GetContext(ctx, &row, `SELECT `+estagiarioColumns+` FROM estagiarios WHERE id = ? AND deleted_at IS NULL`, id)
+	err := r.db.GetContext(ctx, &row, `SELECT `+estagiarioColumns+` `+estagiarioFrom+` WHERE estagiarios.id = ? AND estagiarios.deleted_at IS NULL`, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -52,7 +62,7 @@ func (r *EstagiarioRepository) FindByID(ctx context.Context, id int64) (*models.
 type EstagiarioFilter struct {
 	Nome              string
 	Curso             string
-	SecretariaLotacao string
+	SetorID           *int64
 	Status            string
 	IncluirDesligados bool
 	Limit             int
@@ -64,22 +74,22 @@ func (r *EstagiarioRepository) List(ctx context.Context, f EstagiarioFilter) ([]
 	args := []any{}
 
 	if !f.IncluirDesligados {
-		where += " AND deleted_at IS NULL"
+		where += " AND estagiarios.deleted_at IS NULL"
 	}
 	if f.Nome != "" {
-		where += " AND nome LIKE ?"
+		where += " AND estagiarios.nome LIKE ?"
 		args = append(args, "%"+f.Nome+"%")
 	}
 	if f.Curso != "" {
-		where += " AND curso = ?"
+		where += " AND estagiarios.curso = ?"
 		args = append(args, f.Curso)
 	}
-	if f.SecretariaLotacao != "" {
-		where += " AND secretaria_lotacao = ?"
-		args = append(args, f.SecretariaLotacao)
+	if f.SetorID != nil {
+		where += " AND estagiarios.setor_id = ?"
+		args = append(args, *f.SetorID)
 	}
 	if f.Status != "" {
-		where += " AND status = ?"
+		where += " AND estagiarios.status = ?"
 		args = append(args, f.Status)
 	}
 
@@ -89,7 +99,7 @@ func (r *EstagiarioRepository) List(ctx context.Context, f EstagiarioFilter) ([]
 	}
 
 	var rows []models.EstagiarioRow
-	query := "SELECT " + estagiarioColumns + " FROM estagiarios " + where + " ORDER BY nome LIMIT ? OFFSET ?"
+	query := "SELECT " + estagiarioColumns + " " + estagiarioFrom + " " + where + " ORDER BY estagiarios.nome LIMIT ? OFFSET ?"
 	if err := r.db.SelectContext(ctx, &rows, query, append(args, f.Limit, f.Offset)...); err != nil {
 		return nil, 0, fmt.Errorf("repository: listar estagiarios: %w", err)
 	}
@@ -113,7 +123,7 @@ func (r *EstagiarioRepository) Create(ctx context.Context, e *models.Estagiario)
 
 	res, err := r.db.ExecContext(ctx, `
 		INSERT INTO estagiarios (
-			nome, cargo, secretaria_lotacao, curso, periodo_ano, turno_modalidade, status,
+			nome, cargo, setor_id, curso, periodo_ano, turno_modalidade, status,
 			ra_enc, cpf_enc, cpf_hash, nome_emergencia_enc, parentesco_emergencia, contato_emergencia_enc,
 			banco_enc, agencia_enc, conta_corrente_enc, valor_bolsa_enc, auxilio_transporte_enc,
 			etnia_raca, tipo_sanguineo, estado_civil, pcd, tipo_deficiencia, laudo_medico,
@@ -128,7 +138,7 @@ func (r *EstagiarioRepository) Create(ctx context.Context, e *models.Estagiario)
 			?, ?, ?
 		)
 	`,
-		e.Nome, e.Cargo, e.SecretariaLotacao, e.Curso, e.PeriodoAno, e.TurnoModalidade, e.Status,
+		e.Nome, e.Cargo, e.SetorID, e.Curso, e.PeriodoAno, e.TurnoModalidade, e.Status,
 		nullableStr(enc.ra), nullableStr(enc.cpf), nullableStr(hash.cpf), nullableStr(enc.nomeEmergencia), e.ParentescoEmergencia, nullableStr(enc.contatoEmergencia),
 		nullableStr(enc.banco), nullableStr(enc.agencia), nullableStr(enc.contaCorrente), nullableStr(enc.valorBolsa), nullableStr(enc.auxilioTransporte),
 		e.EtniaRaca, e.TipoSanguineo, e.EstadoCivil, e.PCD, e.TipoDeficiencia, e.LaudoMedico,
@@ -152,7 +162,7 @@ func (r *EstagiarioRepository) Update(ctx context.Context, id int64, e *models.E
 
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE estagiarios SET
-			nome = ?, cargo = ?, secretaria_lotacao = ?, curso = ?, periodo_ano = ?, turno_modalidade = ?, status = ?,
+			nome = ?, cargo = ?, setor_id = ?, curso = ?, periodo_ano = ?, turno_modalidade = ?, status = ?,
 			ra_enc = ?, cpf_enc = ?, cpf_hash = ?, nome_emergencia_enc = ?, parentesco_emergencia = ?, contato_emergencia_enc = ?,
 			banco_enc = ?, agencia_enc = ?, conta_corrente_enc = ?, valor_bolsa_enc = ?, auxilio_transporte_enc = ?,
 			etnia_raca = ?, tipo_sanguineo = ?, estado_civil = ?, pcd = ?, tipo_deficiencia = ?, laudo_medico = ?,
@@ -160,7 +170,7 @@ func (r *EstagiarioRepository) Update(ctx context.Context, id int64, e *models.E
 			data_inicio_estagio = ?, data_fim_estagio = ?
 		WHERE id = ? AND deleted_at IS NULL
 	`,
-		e.Nome, e.Cargo, e.SecretariaLotacao, e.Curso, e.PeriodoAno, e.TurnoModalidade, e.Status,
+		e.Nome, e.Cargo, e.SetorID, e.Curso, e.PeriodoAno, e.TurnoModalidade, e.Status,
 		nullableStr(enc.ra), nullableStr(enc.cpf), nullableStr(hash.cpf), nullableStr(enc.nomeEmergencia), e.ParentescoEmergencia, nullableStr(enc.contatoEmergencia),
 		nullableStr(enc.banco), nullableStr(enc.agencia), nullableStr(enc.contaCorrente), nullableStr(enc.valorBolsa), nullableStr(enc.auxilioTransporte),
 		e.EtniaRaca, e.TipoSanguineo, e.EstadoCivil, e.PCD, e.TipoDeficiencia, e.LaudoMedico,
@@ -282,7 +292,8 @@ func (r *EstagiarioRepository) decrypt(row models.EstagiarioRow) (*models.Estagi
 		ID:                   row.ID,
 		Nome:                 row.Nome,
 		Cargo:                row.Cargo,
-		SecretariaLotacao:    row.SecretariaLotacao,
+		SetorID:              row.SetorID,
+		SecretariaLotacao:    row.SetorNome,
 		Curso:                row.Curso,
 		PeriodoAno:           row.PeriodoAno,
 		TurnoModalidade:      row.TurnoModalidade,

@@ -23,6 +23,7 @@ type FrequenciaHandler struct {
 	feriados     *repository.FeriadoRepository
 	arquivosPDF  *repository.ArquivoPDFRepository
 	arquivosZip  *repository.ArquivoZipRepository
+	setores      *repository.SetorRepository
 	storage      *frequencia.Storage
 	audit        *audit.Logger
 }
@@ -32,12 +33,14 @@ func NewFrequenciaHandler(
 	feriados *repository.FeriadoRepository,
 	arquivosPDF *repository.ArquivoPDFRepository,
 	arquivosZip *repository.ArquivoZipRepository,
+	setores *repository.SetorRepository,
 	storage *frequencia.Storage,
 	auditLogger *audit.Logger,
 ) *FrequenciaHandler {
 	return &FrequenciaHandler{
 		funcionarios: funcionarios, feriados: feriados,
 		arquivosPDF: arquivosPDF, arquivosZip: arquivosZip,
+		setores: setores,
 		storage: storage, audit: auditLogger,
 	}
 }
@@ -202,18 +205,38 @@ func (h *FrequenciaHandler) GerarZip(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	setor := r.URL.Query().Get("secretaria_lotacao")
-	if setor == "" {
-		response.Error(w, http.StatusBadRequest, "secretaria_lotacao é obrigatório")
+	setorID, err := parseSetorIDParam(r.URL.Query().Get("setor_id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "setor_id inválido")
 		return
 	}
+	if setorID == nil {
+		response.Error(w, http.StatusBadRequest, "setor_id é obrigatório")
+		return
+	}
+	// Só existência importa aqui, não `ativo` — GerarZip é um relatório
+	// de leitura (não atribui ninguém a um setor novo), então um setor
+	// desativado que ainda tenha funcionários ativos apontando pra ele
+	// (transição, setor em extinção etc.) continua podendo gerar a folha
+	// dessas pessoas. Ver resolverSetorAtivo, que é pro caso oposto
+	// (impedir NOVAS atribuições a um setor inativo).
+	setorObj, err := h.setores.FindByID(r.Context(), *setorID)
+	if errors.Is(err, repository.ErrNotFound) {
+		response.Error(w, http.StatusNotFound, "setor não encontrado")
+		return
+	}
+	if err != nil {
+		response.ServerError(w, r, err, "erro ao verificar setor")
+		return
+	}
+	setor := setorObj.Nome
 
 	// Limit alto de propósito: aqui queremos TODOS os funcionários da
 	// lotação num lote só, não uma página — o volume deste sistema
 	// (milhares de registros no total, dezenas por setor) torna isso
 	// seguro na prática. Ver FuncionarioFilter.
 	funcionarios, _, err := h.funcionarios.List(r.Context(), repository.FuncionarioFilter{
-		SecretariaLotacao: setor, Status: "ativo", Limit: 5000,
+		SetorID: setorID, Status: "ativo", Limit: 5000,
 	})
 	if err != nil {
 		response.ServerError(w, r, err, "erro ao listar funcionários da lotação")

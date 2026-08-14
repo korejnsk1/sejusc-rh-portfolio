@@ -31,18 +31,22 @@ func (r *BuscaRepository) Buscar(ctx context.Context, termo string, limit int) (
 	out := []models.ResultadoBusca{} // não nil: lista vazia deve virar "[]" no JSON, nunca "null"
 	err := r.db.SelectContext(ctx, &out, `
 		SELECT * FROM (
-			(SELECT 'funcionario' AS tipo, id, nome, matricula, cargo, secretaria_lotacao, status
+			(SELECT 'funcionario' AS tipo, funcionarios.id, funcionarios.nome, funcionarios.matricula,
+			        funcionarios.cargo, setores.nome AS secretaria_lotacao, funcionarios.status
 			 FROM funcionarios
-			 WHERE deleted_at IS NULL
-			   AND (nome LIKE ? OR matricula LIKE ? OR cargo LIKE ?)
-			 ORDER BY nome
+			 LEFT JOIN setores ON setores.id = funcionarios.setor_id
+			 WHERE funcionarios.deleted_at IS NULL
+			   AND (funcionarios.nome LIKE ? OR funcionarios.matricula LIKE ? OR funcionarios.cargo LIKE ?)
+			 ORDER BY funcionarios.nome
 			 LIMIT ?)
 			UNION ALL
-			(SELECT 'estagiario' AS tipo, id, nome, NULL AS matricula, cargo, secretaria_lotacao, status
+			(SELECT 'estagiario' AS tipo, estagiarios.id, estagiarios.nome, NULL AS matricula,
+			        estagiarios.cargo, setores.nome AS secretaria_lotacao, estagiarios.status
 			 FROM estagiarios
-			 WHERE deleted_at IS NULL
-			   AND (nome LIKE ? OR cargo LIKE ?)
-			 ORDER BY nome
+			 LEFT JOIN setores ON setores.id = estagiarios.setor_id
+			 WHERE estagiarios.deleted_at IS NULL
+			   AND (estagiarios.nome LIKE ? OR estagiarios.cargo LIKE ?)
+			 ORDER BY estagiarios.nome
 			 LIMIT ?)
 		) unificado
 		ORDER BY nome

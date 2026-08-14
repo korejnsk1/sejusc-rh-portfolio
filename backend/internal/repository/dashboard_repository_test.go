@@ -18,7 +18,7 @@ func TestDashboardRepository_Metricas(t *testing.T) {
 	// funcionários: 2 ativos, 1 em férias, 1 desligado (soft-deleted —
 	// não deve contar em nada).
 	criarFunc := func(nome, status string) int64 {
-		f := novoFuncionarioTeste(nome, "cpf-dash-"+nome)
+		f := novoFuncionarioTeste(nome, "cpf-dash-"+nome, nil)
 		f.Status = status
 		id, err := funcRepo.Create(ctx, f)
 		if err != nil {
@@ -38,7 +38,7 @@ func TestDashboardRepository_Metricas(t *testing.T) {
 	// depender de uma data fixa que vai ficar desatualizada.
 	agora := time.Now()
 	nascimento := models.NewDate(time.Date(1990, agora.Month(), 15, 0, 0, 0, 0, time.UTC))
-	fAniversariante := novoFuncionarioTeste("Aniversariante Do Mes", "cpf-dash-aniv")
+	fAniversariante := novoFuncionarioTeste("Aniversariante Do Mes", "cpf-dash-aniv", nil)
 	fAniversariante.DataNascimento = nascimento
 	if _, err := funcRepo.Create(ctx, fAniversariante); err != nil {
 		t.Fatal(err)

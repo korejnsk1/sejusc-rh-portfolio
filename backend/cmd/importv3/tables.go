@@ -159,7 +159,7 @@ type funcionarioAlvo struct {
 	Vinculo                 *string    `db:"vinculo"`
 	Cargo                   *string    `db:"cargo"`
 	Funcao                  *string    `db:"funcao"`
-	SecretariaLotacao       *string    `db:"secretaria_lotacao"`
+	SetorID                 *int64     `db:"setor_id"`
 	Status                  string     `db:"status"`
 	HorarioEntrada          *string    `db:"horario_entrada"`
 	HorarioSaida            *string    `db:"horario_saida"`
@@ -229,7 +229,7 @@ func (imp *importer) importFuncionarios(tx *sqlx.Tx, usuarioIDs map[int64]bool) 
 	ids := make(map[int64]bool, len(rows))
 	const query = `
 		INSERT INTO funcionarios
-			(id, nome, matricula, vinculo, cargo, funcao, secretaria_lotacao, status,
+			(id, nome, matricula, vinculo, cargo, funcao, setor_id, status,
 			 horario_entrada, horario_saida, carga_horaria, descanso_semanal,
 			 cpf_enc, cpf_hash, rg_enc, orgao_emissor_enc, pis_enc, titulo_eleitor_enc,
 			 zona_secao_enc, endereco_enc, telefone_enc, contato_emergencia_enc,
@@ -240,7 +240,7 @@ func (imp *importer) importFuncionarios(tx *sqlx.Tx, usuarioIDs map[int64]bool) 
 			 inicio_atividades, data_desligamento, doe_desligamento, ferias_inicio,
 			 ferias_final, cadastrado_por)
 		VALUES
-			(:id, :nome, :matricula, :vinculo, :cargo, :funcao, :secretaria_lotacao, :status,
+			(:id, :nome, :matricula, :vinculo, :cargo, :funcao, :setor_id, :status,
 			 :horario_entrada, :horario_saida, :carga_horaria, :descanso_semanal,
 			 :cpf_enc, :cpf_hash, :rg_enc, :orgao_emissor_enc, :pis_enc, :titulo_eleitor_enc,
 			 :zona_secao_enc, :endereco_enc, :telefone_enc, :contato_emergencia_enc,
@@ -330,6 +330,11 @@ func (imp *importer) importFuncionarios(tx *sqlx.Tx, usuarioIDs map[int64]bool) 
 			imp.avisar("funcionarios#%d: cadastrado_por=%d não existe entre os usuários importados — gravado como NULL", v.ID, v.CadastradoPor.Int64)
 		}
 
+		setorID, err := imp.resolverSetorID(tx, v.SecretariaLotacao)
+		if err != nil {
+			return nil, fmt.Errorf("funcionarios#%d: %w", v.ID, err)
+		}
+
 		alvo := funcionarioAlvo{
 			ID:                      v.ID,
 			Nome:                    v.Nome,
@@ -337,7 +342,7 @@ func (imp *importer) importFuncionarios(tx *sqlx.Tx, usuarioIDs map[int64]bool) 
 			Vinculo:                 nullStrPtr(v.Vinculo),
 			Cargo:                   nullStrPtr(v.Cargo),
 			Funcao:                  nullStrPtr(v.Funcao),
-			SecretariaLotacao:       nullStrPtr(v.SecretariaLotacao),
+			SetorID:                 setorID,
 			Status:                  status,
 			HorarioEntrada:          nullStrPtr(v.HorarioEntrada),
 			HorarioSaida:            nullStrPtr(v.HorarioSaida),
@@ -436,7 +441,7 @@ type estagiarioAlvo struct {
 	ID                   int64      `db:"id"`
 	Nome                 string     `db:"nome"`
 	Cargo                *string    `db:"cargo"`
-	SecretariaLotacao    *string    `db:"secretaria_lotacao"`
+	SetorID              *int64     `db:"setor_id"`
 	Curso                *string    `db:"curso"`
 	RAEnc                *string    `db:"ra_enc"`
 	PeriodoAno           *string    `db:"periodo_ano"`
@@ -490,7 +495,7 @@ func (imp *importer) importEstagiarios(tx *sqlx.Tx, usuarioIDs map[int64]bool) e
 
 	const query = `
 		INSERT INTO estagiarios
-			(id, nome, cargo, secretaria_lotacao, curso, ra_enc, periodo_ano, turno_modalidade,
+			(id, nome, cargo, setor_id, curso, ra_enc, periodo_ano, turno_modalidade,
 			 data_inicio_curso, data_fim_curso, inicio_contrato, final_contrato,
 			 data_inicio_estagio, data_fim_estagio, horario, horario_entrada, horario_saida,
 			 recesso_inicio, recesso_final, status, etnia_raca, tipo_sanguineo, estado_civil,
@@ -498,7 +503,7 @@ func (imp *importer) importEstagiarios(tx *sqlx.Tx, usuarioIDs map[int64]bool) e
 			 contato_emergencia_enc, banco_enc, agencia_enc, conta_corrente_enc,
 			 valor_bolsa_enc, auxilio_transporte_enc, cadastrado_por)
 		VALUES
-			(:id, :nome, :cargo, :secretaria_lotacao, :curso, :ra_enc, :periodo_ano, :turno_modalidade,
+			(:id, :nome, :cargo, :setor_id, :curso, :ra_enc, :periodo_ano, :turno_modalidade,
 			 :data_inicio_curso, :data_fim_curso, :inicio_contrato, :final_contrato,
 			 :data_inicio_estagio, :data_fim_estagio, :horario, :horario_entrada, :horario_saida,
 			 :recesso_inicio, :recesso_final, :status, :etnia_raca, :tipo_sanguineo, :estado_civil,
@@ -560,11 +565,16 @@ func (imp *importer) importEstagiarios(tx *sqlx.Tx, usuarioIDs map[int64]bool) e
 			imp.avisar("estagiarios#%d: cadastrado_por=%d não existe entre os usuários importados — gravado como NULL", v.ID, v.CadastradoPor.Int64)
 		}
 
+		setorID, err := imp.resolverSetorID(tx, v.SecretariaLotacao)
+		if err != nil {
+			return fmt.Errorf("estagiarios#%d: %w", v.ID, err)
+		}
+
 		alvo := estagiarioAlvo{
 			ID:                   v.ID,
 			Nome:                 nome,
 			Cargo:                nullStrPtr(v.Cargo),
-			SecretariaLotacao:    nullStrPtr(v.SecretariaLotacao),
+			SetorID:              setorID,
 			Curso:                nullStrPtr(v.Curso),
 			RAEnc:                raEnc,
 			PeriodoAno:           nullStrPtr(v.PeriodoAno),

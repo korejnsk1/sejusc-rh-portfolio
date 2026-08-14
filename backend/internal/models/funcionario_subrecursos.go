@@ -25,11 +25,24 @@ type FuncionarioFerias struct {
 }
 
 // FuncionarioTransferencia é um registro de mudança de lotação.
+// DeLotacao/ParaLotacao são snapshots de texto (nome do setor no momento
+// da transferência) — de propósito NÃO são FK: se um setor for renomeado
+// depois, o histórico deve continuar mostrando o nome de quando a
+// transferência aconteceu, não ser reescrito.
+//
+// ParaSetorID é só de ENTRADA (não persistido nesta tabela): o cliente
+// manda o id do setor de destino, e o handler resolve o nome (pra
+// ParaLotacao), busca o setor atual do funcionário (pra DeLotacao) e
+// atualiza funcionarios.setor_id — tudo numa transação só (ver
+// TransferenciaRepository.CriarERealocar). Sem isso, registrar uma
+// transferência não mudava o setor atual do funcionário (bug real
+// encontrado e corrigido).
 type FuncionarioTransferencia struct {
 	ID                int64     `json:"id" db:"id"`
 	FuncionarioID     int64     `json:"funcionario_id" db:"funcionario_id"`
 	DataTransferencia *Date     `json:"data_transferencia,omitempty" db:"data_transferencia"`
 	DeLotacao         *string   `json:"de_lotacao,omitempty" db:"de_lotacao"`
 	ParaLotacao       *string   `json:"para_lotacao,omitempty" db:"para_lotacao"`
+	ParaSetorID       *int64    `json:"para_setor_id,omitempty" db:"-"`
 	CreatedAt         time.Time `json:"created_at" db:"created_at"`
 }

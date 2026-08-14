@@ -72,6 +72,7 @@ func run() error {
 	auditLogRepo := repository.NewAuditLogRepository(db)
 	auditLogger := audit.NewLogger(auditLogRepo)
 	feriadoRepo := repository.NewFeriadoRepository(db)
+	setorRepo := repository.NewSetorRepository(db)
 	arquivoPDFRepo := repository.NewArquivoPDFRepository(db)
 	arquivoZipRepo := repository.NewArquivoZipRepository(db)
 	dashboardRepo := repository.NewDashboardRepository(db)
@@ -89,15 +90,16 @@ func run() error {
 		Health:      handlers.NewHealthHandler(db),
 		Auth:        handlers.NewAuthHandler(usuarioRepo, auditLogger, cfg.JWTSecret, cfg.JWTAccessTTL, cfg.JWTRefreshTTL),
 		Usuario:     handlers.NewUsuarioHandler(usuarioRepo, auditLogger),
-		Funcionario: handlers.NewFuncionarioHandler(funcionarioRepo, auditLogger),
+		Funcionario: handlers.NewFuncionarioHandler(funcionarioRepo, setorRepo, auditLogger),
 		FuncionarioSub: handlers.NewFuncionarioSubrecursosHandler(
-			funcionarioRepo, beneficiarioRepo, feriasRepo, transferenciaRepo, auditLogger,
+			funcionarioRepo, beneficiarioRepo, feriasRepo, transferenciaRepo, setorRepo, auditLogger,
 		),
-		Estagiario: handlers.NewEstagiarioHandler(estagiarioRepo, auditLogger),
+		Estagiario: handlers.NewEstagiarioHandler(estagiarioRepo, setorRepo, auditLogger),
 		AuditLog:   handlers.NewAuditLogHandler(auditLogRepo),
 		Feriado:    handlers.NewFeriadoHandler(feriadoRepo, auditLogger),
+		Setor:      handlers.NewSetorHandler(setorRepo, auditLogger),
 		Frequencia: handlers.NewFrequenciaHandler(
-			funcionarioRepo, feriadoRepo, arquivoPDFRepo, arquivoZipRepo, storage, auditLogger,
+			funcionarioRepo, feriadoRepo, arquivoPDFRepo, arquivoZipRepo, setorRepo, storage, auditLogger,
 		),
 		Dashboard: handlers.NewDashboardHandler(dashboardRepo),
 		Documento: handlers.NewDocumentoHandler(documentoRepo, funcionarioRepo, estagiarioRepo, documentoStorage, auditLogger),
