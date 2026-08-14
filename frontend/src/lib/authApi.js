@@ -1,23 +1,4 @@
-import { api, setAccessToken } from "./api"
-
-const REFRESH_TOKEN_KEY = "sejusc_refresh_token"
-
-function getRefreshToken() {
-  try {
-    return localStorage.getItem(REFRESH_TOKEN_KEY)
-  } catch {
-    return null
-  }
-}
-
-function setRefreshToken(token) {
-  try {
-    if (token) localStorage.setItem(REFRESH_TOKEN_KEY, token)
-    else localStorage.removeItem(REFRESH_TOKEN_KEY)
-  } catch {
-    // ignore storage errors
-  }
-}
+import { api, getRefreshToken, setAccessToken, setRefreshToken } from "./api"
 
 function storeTokens(tokens) {
   setAccessToken(tokens?.access_token)

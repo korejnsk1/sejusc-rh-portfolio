@@ -1,5 +1,7 @@
-import { createContext, useCallback, useContext, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useState } from "react"
+import { toast } from "sonner"
 import { authApi } from "../lib/authApi"
+import { SESSION_EXPIRED_EVENT } from "../lib/api"
 
 const AuthContext = createContext(null)
 const STORAGE_KEY = "sejusc_auth_user"
@@ -35,6 +37,11 @@ function mapUsuario(usuario) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(readStoredUser)
 
+  const clearLocalSession = useCallback(() => {
+    localStorage.removeItem(STORAGE_KEY)
+    setUser(null)
+  }, [])
+
   const login = useCallback(async (cpf, senha) => {
     await authApi.login(cpf, senha)
     const usuario = await authApi.me()
@@ -57,9 +64,23 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(() => {
     authApi.logout()
-    localStorage.removeItem(STORAGE_KEY)
-    setUser(null)
-  }, [])
+    clearLocalSession()
+  }, [clearLocalSession])
+
+  // api.js renova o access token sozinho em qualquer 401 (ver
+  // request()/downloadFile() em lib/api.js). Esse evento só dispara
+  // quando isso falha de verdade — refresh token expirado (>7 dias
+  // parado) ou revogado (logout em outra aba) — ou seja, a sessão acabou
+  // e não tem mais o que fazer localmente além de limpar e mandar pro
+  // login (ProtectedRoute cuida do redirect assim que `user` vira null).
+  useEffect(() => {
+    function handleSessionExpired() {
+      clearLocalSession()
+      toast.error("Sua sessão expirou. Faça login novamente.")
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
+  }, [clearLocalSession])
 
   return (
     <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, logout, refreshUser }}>

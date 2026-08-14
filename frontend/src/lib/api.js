@@ -6,6 +6,13 @@
 const BASE_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? "http://localhost:8001" : "")
 
 const ACCESS_TOKEN_KEY = "sejusc_access_token"
+const REFRESH_TOKEN_KEY = "sejusc_refresh_token"
+
+// Disparado quando o refresh token também já não vale mais (expirado,
+// revogado por logout em outra aba, etc.) — a sessão realmente acabou.
+// AuthContext escuta isso pra limpar o usuário e mandar pro /login; api.js
+// não conhece React/rotas, só avisa que a sessão morreu.
+export const SESSION_EXPIRED_EVENT = "sejusc:session-expired"
 
 export function getAccessToken() {
   try {
@@ -24,11 +31,77 @@ export function setAccessToken(token) {
   }
 }
 
+export function getRefreshToken() {
+  try {
+    return localStorage.getItem(REFRESH_TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function setRefreshToken(token) {
+  try {
+    if (token) localStorage.setItem(REFRESH_TOKEN_KEY, token)
+    else localStorage.removeItem(REFRESH_TOKEN_KEY)
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearTokens() {
+  setAccessToken(null)
+  setRefreshToken(null)
+}
+
+// Só uma renovação em voo por vez: se várias chamadas tomam 401 ao mesmo
+// tempo (token expirou no meio de uma tela que dispara várias requisições
+// juntas), todas esperam a MESMA renovação em vez de cada uma gastar o
+// refresh token — o backend rotaciona o refresh token a cada uso (o
+// antigo para de valer), então duas chamadas de refresh em paralelo com o
+// mesmo token fariam a segunda falhar por engano.
+let refreshPromise = null
+
+async function refreshAccessToken() {
+  const refreshToken = getRefreshToken()
+  if (!refreshToken) return false
+
+  try {
+    const res = await fetch(`${BASE_URL}/api/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    })
+    if (!res.ok) return false
+
+    const body = await res.json().catch(() => null)
+    const tokens = body?.data
+    if (!tokens?.access_token) return false
+
+    setAccessToken(tokens.access_token)
+    setRefreshToken(tokens.refresh_token)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Essas rotas nunca tentam se auto-renovar: login/refresh porque não faz
+// sentido (senão vira loop), logout porque authApi.logout() já trata
+// falha como best-effort — sem isso, um logout com token já expirado
+// cairia em 401 → tenta refresh → refresh token também já foi limpo →
+// dispara SESSION_EXPIRED_EVENT → AuthContext desloga de novo → chama
+// logout() de novo → loop.
+const NO_RETRY_PATHS = ["/auth/login", "/auth/refresh", "/auth/logout"]
+
 // Todas as respostas da API seguem o envelope { data } | { error } (ver
 // pkg/response no backend) — request() desembrulha isso uma única vez,
 // então quem consome `api` recebe o payload direto ou uma Error com a
 // mensagem que o backend mandou.
-async function request(path, options = {}) {
+//
+// `allowRetry` controla o retry automático em 401: true na chamada
+// original, false na refeita após renovar o token (evita loop infinito se
+// o 401 persistir por outro motivo).
+async function request(path, options = {}, allowRetry = true) {
   const token = getAccessToken()
 
   const res = await fetch(`${BASE_URL}/api${path}`, {
@@ -39,6 +112,21 @@ async function request(path, options = {}) {
     },
     ...options,
   })
+
+  if (res.status === 401 && allowRetry && !NO_RETRY_PATHS.includes(path)) {
+    if (!refreshPromise) {
+      refreshPromise = refreshAccessToken().finally(() => {
+        refreshPromise = null
+      })
+    }
+    const refreshed = await refreshPromise
+    if (refreshed) {
+      return request(path, options, false)
+    }
+    // Refresh token também inválido/expirado — sessão acabou de verdade.
+    clearTokens()
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+  }
 
   const isJson = res.headers.get("content-type")?.includes("application/json")
   const body = isJson ? await res.json().catch(() => null) : null
@@ -70,12 +158,28 @@ export function toQuery(params) {
 // Baixa um arquivo binário (PDF/ZIP da frequência) — essas rotas não
 // devolvem o envelope {data}/{error} no sucesso (respondem o arquivo cru
 // com Content-Type application/pdf|zip), só no erro (aí sim é JSON), por
-// isso não passam pelo request() genérico acima.
-export async function downloadFile(path) {
+// isso não passam pelo request() genérico acima. Mesmo retry de 401 que
+// request(), pelo mesmo motivo (token pode expirar no meio de uma sessão
+// longa gerando/baixando frequência).
+export async function downloadFile(path, allowRetry = true) {
   const token = getAccessToken()
   const res = await fetch(`${BASE_URL}/api${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
+
+  if (res.status === 401 && allowRetry) {
+    if (!refreshPromise) {
+      refreshPromise = refreshAccessToken().finally(() => {
+        refreshPromise = null
+      })
+    }
+    const refreshed = await refreshPromise
+    if (refreshed) {
+      return downloadFile(path, false)
+    }
+    clearTokens()
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+  }
 
   if (!res.ok) {
     const isJson = res.headers.get("content-type")?.includes("application/json")
