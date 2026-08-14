@@ -22,7 +22,6 @@ import {
 import { toast } from "sonner"
 import { useAuth } from "../../context/AuthContext"
 import { useTheme } from "../../context/ThemeContext"
-import { useHistory } from "../../context/HistoryContext"
 import { Switch } from "../ui/Switch"
 import { AccountMenu } from "../account/AccountMenu"
 
@@ -31,9 +30,10 @@ const NAV_ITEMS = [
   { to: "/frequencia", label: "Frequência", icon: CalendarCheck },
   { to: "/funcionarios", label: "Funcionários", icon: Users },
   { to: "/calendario", label: "Calendário", icon: Calendar },
-  // Histórico é visível só pra admin e secretaria (pedido explícito — RH
-  // não vê essa tela, mesmo tendo permissão de escrita em outras).
-  { to: "/historico", label: "Histórico", icon: History, roles: ["admin", "secretaria"] },
+  // Histórico usa a mesma fonte que Auditoria (/api/audit-logs), que no
+  // backend é RequireRole(admin) — por isso ficou admin-only também,
+  // ainda que a versão anterior (mock) fosse aberta pra secretaria.
+  { to: "/historico", label: "Histórico", icon: History, roles: ["admin"] },
 ]
 
 const ADMIN_ITEMS = [
@@ -74,7 +74,6 @@ function readStoredCollapsed() {
 export function Sidebar() {
   const { user, logout } = useAuth()
   const { theme, toggleTheme } = useTheme()
-  const { logEvent } = useHistory()
   const location = useLocation()
 
   const isAdmin = user?.role === "admin"
@@ -96,12 +95,6 @@ export function Sidebar() {
   }, [collapsed])
 
   function handleLogout() {
-    logEvent({
-      type: "logout",
-      title: "Sessão encerrada",
-      description: "Logout manual do sistema.",
-      actor: user?.name ?? "Usuário",
-    })
     logout()
     toast("Sessão encerrada.")
   }

@@ -3,15 +3,11 @@ import { toast } from "sonner"
 import { Check, Copy, RefreshCw } from "lucide-react"
 import { Modal } from "../ui/Modal"
 import { Button } from "../ui/Button"
-import { useHistory } from "../../context/HistoryContext"
-import { useAuth } from "../../context/AuthContext"
 import { usuariosApi } from "../../lib/usuariosApi"
 import { generatePassword } from "../../lib/generatePassword"
 import { FIELD_LABEL, FIELD_WRAP, FIELD_INPUT } from "../../styles/uiClasses"
 
 export function ResetUserPasswordModal({ usuario, onClose, onSuccess }) {
-  const { logEvent } = useHistory()
-  const { user } = useAuth()
   const [password, setPassword] = useState("")
   const [copied, setCopied] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -44,12 +40,6 @@ export function ResetUserPasswordModal({ usuario, onClose, onSuccess }) {
     setLoading(true)
     try {
       await usuariosApi.resetPassword(usuario.id, password)
-      logEvent({
-        type: "password_reset",
-        title: "Senha redefinida",
-        description: `Nova senha temporária gerada para ${usuario.nome}.`,
-        actor: user?.name ?? "Sistema",
-      })
       toast.success(`Senha de ${usuario.nome} redefinida com sucesso.`)
       onSuccess?.()
       onClose()

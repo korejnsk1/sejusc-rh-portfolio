@@ -3,7 +3,6 @@ import { Navigate, Link, useLocation, useNavigate } from "react-router-dom"
 import { Eye, EyeOff, Landmark, LogIn, Loader2, Users } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "../context/AuthContext"
-import { useHistory } from "../context/HistoryContext"
 import { RecoveryModal } from "../components/auth/RecoveryModal"
 import { maskCPF, onlyDigits } from "../lib/masks"
 
@@ -17,7 +16,6 @@ const LOGIN_FIELD_INPUT =
 
 export function Login() {
   const { isAuthenticated, login } = useAuth()
-  const { logEvent } = useHistory()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -43,13 +41,7 @@ export function Login() {
 
     setLoading(true)
     try {
-      const loggedUser = await login(cpf, password)
-      logEvent({
-        type: "login",
-        title: "Login realizado",
-        description: "Acesso ao sistema via CPF.",
-        actor: loggedUser.name,
-      })
+      await login(cpf, password)
       toast.success("Login realizado com sucesso.")
       navigate(from, { replace: true })
     } catch (error) {

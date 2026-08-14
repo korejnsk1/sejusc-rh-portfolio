@@ -48,8 +48,8 @@ export function ResetPasswordModal({ request, onClose, onConfirm }) {
           <label className={FIELD_LABEL}>
             <span>Nova senha</span>
             <div className={FIELD_WRAP}>
-              <input type="text" readOnly value={password} className={`${FIELD_INPUT} font-mono tracking-wide`} />
-              <button
+              <input type="text" readOnly value={"abc@123"} className={`${FIELD_INPUT} font-mono tracking-wide`} />
+              {/* <button
                 type="button"
                 className="flex flex-shrink-0 items-center border-0 bg-transparent p-1 text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text-h)]"
                 onClick={handleRegenerate}
@@ -57,7 +57,7 @@ export function ResetPasswordModal({ request, onClose, onConfirm }) {
                 title="Gerar outra senha"
               >
                 <RefreshCw size={16} />
-              </button>
+              </button> */}
               <button
                 type="button"
                 className="flex flex-shrink-0 items-center border-0 bg-transparent p-1 text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text-h)]"

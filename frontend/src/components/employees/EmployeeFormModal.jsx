@@ -2,51 +2,81 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Modal } from "../ui/Modal"
 import { Button } from "../ui/Button"
-import { RadioGroup } from "../ui/RadioGroup"
-import { useEmployees } from "../../context/EmployeesContext"
 import { useSectors } from "../../context/SectorsContext"
-import { useAuth } from "../../context/AuthContext"
-import { useHistory } from "../../context/HistoryContext"
+import { funcionariosApi } from "../../lib/funcionariosApi"
 import { maskCPF, maskPhone, onlyDigits } from "../../lib/masks"
-import { EMPLOYMENT_TYPE_OPTIONS } from "../../lib/employmentTypes"
 import { FIELD_LABEL, FIELD_WRAP, FIELD_INPUT } from "../../styles/uiClasses"
 
+const STATUS_OPTIONS = [
+  { value: "ativo", label: "Ativo" },
+  { value: "ferias", label: "Férias" },
+  { value: "afastado", label: "Afastado" },
+  { value: "desligado", label: "Desligado" },
+]
+
+const VINCULO_SUGESTOES = ["efetivo", "comissionado", "contratado", "cedido"]
+
 const initialState = {
-  name: "",
+  nome: "",
+  matricula: "",
+  vinculo: "",
+  cargo: "",
+  funcao: "",
+  secretaria_lotacao: "",
+  status: "ativo",
+  horario_entrada: "",
+  horario_saida: "",
+  carga_horaria: "",
   cpf: "",
-  role: "",
-  department: "",
-  phone: "",
-  email: "",
-  employmentType: "funcionario",
+  rg: "",
+  orgao_emissor: "",
+  pis: "",
+  titulo_eleitor: "",
+  endereco: "",
+  telefone: "",
+  contato_emergencia: "",
+  nome_pai: "",
+  nome_mae: "",
+  vencimento_salario: "",
+  data_nascimento: "",
+  sexo: "",
+  estado_civil: "",
+  data_admissao: "",
 }
 
-export function EmployeeFormModal({ open, onClose, employee }) {
-  const { addEmployee, updateEmployee } = useEmployees()
+// Funcionario chega/sai da API com muitos campos *opcionais* como null —
+// o form trabalha só com string (inputs controlados), então null vira "".
+function toFormState(funcionario) {
+  const next = { ...initialState }
+  for (const key of Object.keys(initialState)) {
+    if (funcionario[key] != null) next[key] = String(funcionario[key])
+  }
+  return next
+}
+
+// PUT é substituição completa — manda tudo de volta, convertendo "" para
+// null nos campos opcionais (string vazia era só o estado do input).
+function toPayload(form) {
+  const payload = {}
+  for (const [key, value] of Object.entries(form)) {
+    payload[key] = value.trim() === "" ? null : value.trim()
+  }
+  payload.nome = form.nome.trim()
+  payload.status = form.status
+  return payload
+}
+
+export function EmployeeFormModal({ open, onClose, funcionario, onSuccess }) {
   const { sectors } = useSectors()
-  const { user } = useAuth()
-  const { logEvent } = useHistory()
   const [form, setForm] = useState(initialState)
   const [loading, setLoading] = useState(false)
 
-  const isEdit = Boolean(employee)
+  const isEdit = Boolean(funcionario)
 
   useEffect(() => {
     if (!open) return
-    setForm(
-      employee
-        ? {
-            name: employee.name,
-            cpf: employee.cpf,
-            role: employee.role,
-            department: employee.department,
-            phone: employee.phone,
-            email: employee.email,
-            employmentType: employee.employmentType ?? "funcionario",
-          }
-        : initialState
-    )
-  }, [open, employee])
+    setForm(funcionario ? toFormState(funcionario) : initialState)
+  }, [open, funcionario])
 
   function handleClose() {
     setForm(initialState)
@@ -60,140 +90,296 @@ export function EmployeeFormModal({ open, onClose, employee }) {
   async function handleSubmit(event) {
     event.preventDefault()
 
-    if (!form.name.trim() || onlyDigits(form.cpf).length !== 11 || !form.role.trim() || !form.department.trim()) {
-      toast.error("Preencha nome, CPF, cargo e departamento.")
+    if (!form.nome.trim()) {
+      toast.error("Informe o nome completo.")
+      return
+    }
+    if (form.cpf && onlyDigits(form.cpf).length !== 11) {
+      toast.error("CPF inválido — informe os 11 dígitos ou deixe em branco.")
       return
     }
 
     setLoading(true)
-    await new Promise((resolve) => setTimeout(resolve, 600))
-
-    if (isEdit) {
-      updateEmployee(employee.id, { ...form })
-      logEvent({
-        type: "employee_updated",
-        title: "Funcionário atualizado",
-        description: `Dados de ${form.name} foram atualizados.`,
-        actor: user?.name ?? "Sistema",
-      })
-      toast.success(`${form.name} atualizado(a) com sucesso.`)
-    } else {
-      addEmployee({ ...form })
-      logEvent({
-        type: "employee_added",
-        title: "Novo funcionário cadastrado",
-        description: `${form.name} foi adicionado(a) ao quadro de ${form.department}.`,
-        actor: user?.name ?? "Sistema",
-      })
-      toast.success(`${form.name} cadastrado(a) com sucesso.`)
+    try {
+      const payload = toPayload(form)
+      if (isEdit) {
+        await funcionariosApi.update(funcionario.id, payload)
+        toast.success(`${form.nome.trim()} atualizado(a) com sucesso.`)
+      } else {
+        await funcionariosApi.create(payload)
+        toast.success(`${form.nome.trim()} cadastrado(a) com sucesso.`)
+      }
+      onSuccess?.()
+      handleClose()
+    } catch (error) {
+      toast.error(error.message || "Não foi possível salvar o funcionário.")
+    } finally {
+      setLoading(false)
     }
-
-    setLoading(false)
-    handleClose()
   }
 
   return (
-    <Modal open={open} onClose={handleClose} title={isEdit ? "Atualizar funcionário" : "Novo funcionário"} size="lg">
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-        <label className={FIELD_LABEL}>
-          <span>Nome completo</span>
-          <div className={FIELD_WRAP}>
-            <input
-              type="text"
-              placeholder="Nome do funcionário"
-              value={form.name}
-              onChange={update("name")}
-              className={FIELD_INPUT}
-            />
+    <Modal open={open} onClose={handleClose} title={isEdit ? "Atualizar funcionário" : "Novo funcionário"} size="xl">
+      <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-1 text-xs font-bold tracking-wide text-[var(--color-text-muted)] uppercase">
+            Identificação
+          </legend>
+          <label className={FIELD_LABEL}>
+            <span>Nome completo</span>
+            <div className={FIELD_WRAP}>
+              <input type="text" placeholder="Nome do funcionário" value={form.nome} onChange={update("nome")} className={FIELD_INPUT} />
+            </div>
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className={FIELD_LABEL}>
+              <span>Matrícula</span>
+              <div className={FIELD_WRAP}>
+                <input type="text" placeholder="Ex.: 1234" value={form.matricula} onChange={update("matricula")} className={FIELD_INPUT} />
+              </div>
+            </label>
+            <label className={FIELD_LABEL}>
+              <span>CPF</span>
+              <div className={FIELD_WRAP}>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="000.000.000-00"
+                  value={form.cpf}
+                  onChange={(event) => setForm((f) => ({ ...f, cpf: maskCPF(event.target.value) }))}
+                  className={FIELD_INPUT}
+                />
+              </div>
+            </label>
           </div>
-        </label>
+        </fieldset>
 
-        <div className="flex gap-3 max-sm:flex-col">
-          <label className={`flex-1 ${FIELD_LABEL}`}>
-            <span>CPF</span>
-            <div className={FIELD_WRAP}>
-              <input
-                type="text"
-                inputMode="numeric"
-                placeholder="000.000.000-00"
-                value={form.cpf}
-                onChange={(event) => setForm((f) => ({ ...f, cpf: maskCPF(event.target.value) }))}
-                className={FIELD_INPUT}
-              />
-            </div>
-          </label>
-
-          <label className={`flex-1 ${FIELD_LABEL}`}>
-            <span>Telefone</span>
-            <div className={FIELD_WRAP}>
-              <input
-                type="tel"
-                inputMode="numeric"
-                placeholder="(00) 00000-0000"
-                value={form.phone}
-                onChange={(event) => setForm((f) => ({ ...f, phone: maskPhone(event.target.value) }))}
-                className={FIELD_INPUT}
-              />
-            </div>
-          </label>
-        </div>
-
-        <div className="flex gap-3 max-sm:flex-col">
-          <label className={`flex-1 ${FIELD_LABEL}`}>
-            <span>Cargo</span>
-            <div className={FIELD_WRAP}>
-              <input
-                type="text"
-                placeholder="Ex: Analista de RH"
-                value={form.role}
-                onChange={update("role")}
-                className={FIELD_INPUT}
-              />
-            </div>
-          </label>
-
-          <label className={`flex-1 ${FIELD_LABEL}`}>
-            <span>Departamento</span>
-            <div className={FIELD_WRAP}>
-              <input
-                type="text"
-                list="department-sectors"
-                placeholder="Ex: SEDCA/UIP"
-                value={form.department}
-                onChange={update("department")}
-                className={FIELD_INPUT}
-              />
-              <datalist id="department-sectors">
-                {sectors.map((sector) => (
-                  <option key={sector} value={sector} />
-                ))}
-              </datalist>
-            </div>
-          </label>
-        </div>
-
-        <label className={FIELD_LABEL}>
-          <span>Tipo de vínculo</span>
-          <RadioGroup
-            name="employmentType"
-            options={EMPLOYMENT_TYPE_OPTIONS}
-            value={form.employmentType}
-            onChange={(value) => setForm((f) => ({ ...f, employmentType: value }))}
-          />
-        </label>
-
-        <label className={FIELD_LABEL}>
-          <span>E-mail</span>
-          <div className={FIELD_WRAP}>
-            <input
-              type="email"
-              placeholder="nome@sejusc.rj.gov.br"
-              value={form.email}
-              onChange={update("email")}
-              className={FIELD_INPUT}
-            />
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-1 text-xs font-bold tracking-wide text-[var(--color-text-muted)] uppercase">
+            Vínculo e lotação
+          </legend>
+          <div className="grid grid-cols-2 gap-3">
+            <label className={FIELD_LABEL}>
+              <span>Vínculo</span>
+              <div className={FIELD_WRAP}>
+                <input
+                  type="text"
+                  list="vinculo-sugestoes"
+                  placeholder="Ex.: efetivo"
+                  value={form.vinculo}
+                  onChange={update("vinculo")}
+                  className={FIELD_INPUT}
+                />
+                <datalist id="vinculo-sugestoes">
+                  {VINCULO_SUGESTOES.map((v) => (
+                    <option key={v} value={v} />
+                  ))}
+                </datalist>
+              </div>
+            </label>
+            <label className={FIELD_LABEL}>
+              <span>Status</span>
+              <div className={FIELD_WRAP}>
+                <select value={form.status} onChange={update("status")} className={FIELD_INPUT}>
+                  {STATUS_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </label>
           </div>
-        </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className={FIELD_LABEL}>
+              <span>Cargo</span>
+              <div className={FIELD_WRAP}>
+                <input type="text" placeholder="Ex.: Analista de RH" value={form.cargo} onChange={update("cargo")} className={FIELD_INPUT} />
+              </div>
+            </label>
+            <label className={FIELD_LABEL}>
+              <span>Função</span>
+              <div className={FIELD_WRAP}>
+                <input type="text" placeholder="Opcional" value={form.funcao} onChange={update("funcao")} className={FIELD_INPUT} />
+              </div>
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className={FIELD_LABEL}>
+              <span>Secretaria / Lotação</span>
+              <div className={FIELD_WRAP}>
+                <input
+                  type="text"
+                  list="lotacao-setores"
+                  placeholder="Ex.: SEDCA/UIP"
+                  value={form.secretaria_lotacao}
+                  onChange={update("secretaria_lotacao")}
+                  className={FIELD_INPUT}
+                />
+                <datalist id="lotacao-setores">
+                  {sectors.map((sector) => (
+                    <option key={sector} value={sector} />
+                  ))}
+                </datalist>
+              </div>
+            </label>
+            <label className={FIELD_LABEL}>
+              <span>Data de admissão</span>
+              <div className={FIELD_WRAP}>
+                <input type="date" value={form.data_admissao} onChange={update("data_admissao")} className={FIELD_INPUT} />
+              </div>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-1 text-xs font-bold tracking-wide text-[var(--color-text-muted)] uppercase">
+            Jornada (folha de frequência)
+          </legend>
+          <div className="grid grid-cols-3 gap-3">
+            <label className={FIELD_LABEL}>
+              <span>Entrada</span>
+              <div className={FIELD_WRAP}>
+                <input type="time" value={form.horario_entrada} onChange={update("horario_entrada")} className={FIELD_INPUT} />
+              </div>
+            </label>
+            <label className={FIELD_LABEL}>
+              <span>Saída</span>
+              <div className={FIELD_WRAP}>
+                <input type="time" value={form.horario_saida} onChange={update("horario_saida")} className={FIELD_INPUT} />
+              </div>
+            </label>
+            <label className={FIELD_LABEL}>
+              <span>Carga horária</span>
+              <div className={FIELD_WRAP}>
+                <input
+                  type="text"
+                  placeholder="Ex.: 30h semanais"
+                  value={form.carga_horaria}
+                  onChange={update("carga_horaria")}
+                  className={FIELD_INPUT}
+                />
+              </div>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-1 text-xs font-bold tracking-wide text-[var(--color-text-muted)] uppercase">
+            Documentos
+          </legend>
+          <div className="grid grid-cols-3 gap-3">
+            <label className={FIELD_LABEL}>
+              <span>RG</span>
+              <div className={FIELD_WRAP}>
+                <input type="text" value={form.rg} onChange={update("rg")} className={FIELD_INPUT} />
+              </div>
+            </label>
+            <label className={FIELD_LABEL}>
+              <span>Órgão emissor</span>
+              <div className={FIELD_WRAP}>
+                <input type="text" value={form.orgao_emissor} onChange={update("orgao_emissor")} className={FIELD_INPUT} />
+              </div>
+            </label>
+            <label className={FIELD_LABEL}>
+              <span>PIS</span>
+              <div className={FIELD_WRAP}>
+                <input type="text" value={form.pis} onChange={update("pis")} className={FIELD_INPUT} />
+              </div>
+            </label>
+          </div>
+          <label className={FIELD_LABEL}>
+            <span>Título de eleitor</span>
+            <div className={FIELD_WRAP}>
+              <input type="text" value={form.titulo_eleitor} onChange={update("titulo_eleitor")} className={FIELD_INPUT} />
+            </div>
+          </label>
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-1 text-xs font-bold tracking-wide text-[var(--color-text-muted)] uppercase">
+            Contato e endereço
+          </legend>
+          <div className="grid grid-cols-2 gap-3">
+            <label className={FIELD_LABEL}>
+              <span>Telefone</span>
+              <div className={FIELD_WRAP}>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  placeholder="(00) 00000-0000"
+                  value={form.telefone}
+                  onChange={(event) => setForm((f) => ({ ...f, telefone: maskPhone(event.target.value) }))}
+                  className={FIELD_INPUT}
+                />
+              </div>
+            </label>
+            <label className={FIELD_LABEL}>
+              <span>Contato de emergência</span>
+              <div className={FIELD_WRAP}>
+                <input type="text" value={form.contato_emergencia} onChange={update("contato_emergencia")} className={FIELD_INPUT} />
+              </div>
+            </label>
+          </div>
+          <label className={FIELD_LABEL}>
+            <span>Endereço</span>
+            <div className={FIELD_WRAP}>
+              <input type="text" value={form.endereco} onChange={update("endereco")} className={FIELD_INPUT} />
+            </div>
+          </label>
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-1 text-xs font-bold tracking-wide text-[var(--color-text-muted)] uppercase">
+            Dados pessoais
+          </legend>
+          <div className="grid grid-cols-3 gap-3">
+            <label className={FIELD_LABEL}>
+              <span>Data de nascimento</span>
+              <div className={FIELD_WRAP}>
+                <input type="date" value={form.data_nascimento} onChange={update("data_nascimento")} className={FIELD_INPUT} />
+              </div>
+            </label>
+            <label className={FIELD_LABEL}>
+              <span>Sexo</span>
+              <div className={FIELD_WRAP}>
+                <input type="text" value={form.sexo} onChange={update("sexo")} className={FIELD_INPUT} />
+              </div>
+            </label>
+            <label className={FIELD_LABEL}>
+              <span>Estado civil</span>
+              <div className={FIELD_WRAP}>
+                <input type="text" value={form.estado_civil} onChange={update("estado_civil")} className={FIELD_INPUT} />
+              </div>
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className={FIELD_LABEL}>
+              <span>Nome do pai</span>
+              <div className={FIELD_WRAP}>
+                <input type="text" value={form.nome_pai} onChange={update("nome_pai")} className={FIELD_INPUT} />
+              </div>
+            </label>
+            <label className={FIELD_LABEL}>
+              <span>Nome da mãe</span>
+              <div className={FIELD_WRAP}>
+                <input type="text" value={form.nome_mae} onChange={update("nome_mae")} className={FIELD_INPUT} />
+              </div>
+            </label>
+          </div>
+          <label className={FIELD_LABEL}>
+            <span>Vencimento (salário)</span>
+            <div className={FIELD_WRAP}>
+              <input
+                type="text"
+                placeholder="Ex.: 3500.00"
+                value={form.vencimento_salario}
+                onChange={update("vencimento_salario")}
+                className={FIELD_INPUT}
+              />
+            </div>
+          </label>
+        </fieldset>
 
         <div className="mt-1 flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={handleClose} disabled={loading}>

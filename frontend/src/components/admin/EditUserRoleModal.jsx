@@ -2,20 +2,16 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Modal } from "../ui/Modal"
 import { Button } from "../ui/Button"
-import { useHistory } from "../../context/HistoryContext"
-import { useAuth } from "../../context/AuthContext"
 import { usuariosApi } from "../../lib/usuariosApi"
 import { FIELD_LABEL, FIELD_WRAP, FIELD_INPUT } from "../../styles/uiClasses"
 
 const ROLES = [
   { value: "admin", label: "Administrador" },
   { value: "rh", label: "RH" },
-  { value: "secretaria", label: "Secretaria (somente leitura)" },
+  { value: "secretaria", label: "Secretaria" },
 ]
 
 export function EditUserRoleModal({ usuario, onClose, onSuccess }) {
-  const { logEvent } = useHistory()
-  const { user } = useAuth()
   const [role, setRole] = useState("")
   const [loading, setLoading] = useState(false)
 
@@ -37,12 +33,6 @@ export function EditUserRoleModal({ usuario, onClose, onSuccess }) {
         cargo: usuario.cargo,
         role,
         ativo: usuario.ativo,
-      })
-      logEvent({
-        type: "user_updated",
-        title: "Papel de usuário alterado",
-        description: `${usuario.nome}: ${usuario.role} → ${role}.`,
-        actor: user?.name ?? "Sistema",
       })
       toast.success(`Papel de ${usuario.nome} atualizado.`)
       onSuccess?.()

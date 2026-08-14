@@ -3,7 +3,6 @@ import { toast } from "sonner"
 import { Eye, EyeOff } from "lucide-react"
 import { Modal } from "../ui/Modal"
 import { Button } from "../ui/Button"
-import { useHistory } from "../../context/HistoryContext"
 import { useAuth } from "../../context/AuthContext"
 import { usuariosApi } from "../../lib/usuariosApi"
 import { maskCPF, onlyDigits } from "../../lib/masks"
@@ -12,13 +11,12 @@ import { FIELD_LABEL, FIELD_WRAP, FIELD_INPUT, FIELD_TOGGLE } from "../../styles
 const ROLES = [
   { value: "admin", label: "Administrador" },
   { value: "rh", label: "RH" },
-  { value: "secretaria", label: "Secretaria (somente leitura)" },
+  { value: "secretaria", label: "Secretaria" },
 ]
 
 const initialState = { nome: "", matricula: "", cpf: "", cargo: "", role: "", senha: "", confirmSenha: "" }
 
 export function AddUserModal({ open, onClose, onSuccess }) {
-  const { logEvent } = useHistory()
   const { user } = useAuth()
   const [form, setForm] = useState(initialState)
   const [showPassword, setShowPassword] = useState(false)
@@ -74,12 +72,6 @@ export function AddUserModal({ open, onClose, onSuccess }) {
         role: form.role,
         cargo: form.cargo.trim() || undefined,
         cpf: form.cpf,
-      })
-      logEvent({
-        type: "user_added",
-        title: "Novo usuário cadastrado",
-        description: `${nome} recebeu acesso ao sistema como ${ROLES.find((r) => r.value === form.role)?.label}.`,
-        actor: user?.name ?? "Sistema",
       })
       toast.success(`${nome} cadastrado(a) com sucesso.`)
       onSuccess?.()

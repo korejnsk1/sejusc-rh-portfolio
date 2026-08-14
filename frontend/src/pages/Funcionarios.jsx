@@ -1,38 +1,47 @@
-import { useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
-import { Building2, FileText, Paperclip, Plus, RefreshCw, Search, UserCheck, UserX, X } from "lucide-react"
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Loader2,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  UserX,
+  X,
+} from "lucide-react"
 import { Card } from "../components/ui/Card"
 import { Button } from "../components/ui/Button"
 import { RadioGroup } from "../components/ui/RadioGroup"
 import { EmployeeFormModal } from "../components/employees/EmployeeFormModal"
 import { EmployeeRecordModal } from "../components/employees/EmployeeRecordModal"
-import { useEmployees } from "../context/EmployeesContext"
-import { useHistory } from "../context/HistoryContext"
 import { useAuth } from "../context/AuthContext"
-import { EMPLOYMENT_TYPE_OPTIONS } from "../lib/employmentTypes"
-import {
-  STATUS_BADGE,
-  STATUS_BADGE_WARNING,
-  FIELD_WRAP,
-  FIELD_INPUT,
-  PLACEHOLDER_TEXT,
-  AVATAR_CHIP,
-} from "../styles/uiClasses"
-
-const CARD_ACTION_BUTTON = "justify-center px-2 py-[7px] text-[12.5px]"
+import { funcionariosApi } from "../lib/funcionariosApi"
+import { STATUS_BADGE, STATUS_BADGE_SUCCESS, STATUS_BADGE_WARNING, STATUS_BADGE_DANGER, FIELD_WRAP, FIELD_INPUT, PLACEHOLDER_TEXT, AVATAR_CHIP } from "../styles/uiClasses"
 
 const STATUS_OPTIONS = [
-  { value: "all", label: "Todos" },
-  { value: "active", label: "Ativo" },
-  { value: "inactive", label: "Inativo" },
+  { value: "", label: "Todos" },
+  { value: "ativo", label: "Ativo" },
+  { value: "ferias", label: "Férias" },
+  { value: "afastado", label: "Afastado" },
+  { value: "desligado", label: "Desligado" },
 ]
 
-const TYPE_OPTIONS = [{ value: "all", label: "Todos" }, ...EMPLOYMENT_TYPE_OPTIONS]
+const STATUS_BADGE_CLASS = {
+  ativo: STATUS_BADGE_SUCCESS,
+  ferias: STATUS_BADGE_SUCCESS,
+  afastado: STATUS_BADGE_WARNING,
+  desligado: STATUS_BADGE_DANGER,
+}
+const STATUS_LABEL = { ativo: "Ativo", ferias: "Férias", afastado: "Afastado", desligado: "Desligado" }
 
-const DEFAULT_FILTERS = { search: "", sector: "all", status: "all", type: "all" }
+const DEFAULT_FILTERS = { nome: "", status: "", secretaria_lotacao: "" }
+const LIMIT = 24
 
 function initials(name) {
-  return name
+  return (name || "")
     .split(" ")
     .map((part) => part[0])
     .slice(0, 2)
@@ -41,61 +50,103 @@ function initials(name) {
 }
 
 export function Funcionarios() {
-  const { employees, toggleEmployeeActive } = useEmployees()
-  const { logEvent } = useHistory()
   const { user } = useAuth()
+  const canWrite = user?.role === "admin" || user?.role === "rh"
+
+  const [filters, setFilters] = useState(DEFAULT_FILTERS)
+  const [nomeInput, setNomeInput] = useState("")
+  const [offset, setOffset] = useState(0)
+
+  const [items, setItems] = useState([])
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(true)
 
   const [modalOpen, setModalOpen] = useState(false)
-  const [editingEmployee, setEditingEmployee] = useState(null)
-  const [recordEmployee, setRecordEmployee] = useState(null)
-  const [filters, setFilters] = useState(DEFAULT_FILTERS)
+  const [editingFuncionario, setEditingFuncionario] = useState(null)
+  const [recordFuncionario, setRecordFuncionario] = useState(null)
 
-  const sectors = useMemo(
-    () => Array.from(new Set(employees.map((employee) => employee.department))).sort((a, b) => a.localeCompare(b)),
-    [employees]
-  )
+  // Debounce da busca por nome (LIKE no backend) — evita um request por tecla.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setOffset(0)
+      setFilters((f) => ({ ...f, nome: nomeInput.trim() }))
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [nomeInput])
 
-  const filteredEmployees = useMemo(() => {
-    const term = filters.search.trim().toLowerCase()
+  const fetchFuncionarios = useCallback(async () => {
+    setLoading(true)
+    try {
+      const data = await funcionariosApi.list({
+        nome: filters.nome || undefined,
+        status: filters.status || undefined,
+        secretaria_lotacao: filters.secretaria_lotacao || undefined,
+        incluir_desligados: filters.status === "desligado" ? true : undefined,
+        limit: LIMIT,
+        offset,
+      })
+      setItems(data?.items ?? [])
+      setTotal(data?.total ?? 0)
+    } catch (error) {
+      toast.error(error.message || "Não foi possível carregar os funcionários.")
+    } finally {
+      setLoading(false)
+    }
+  }, [filters, offset])
 
-    return employees.filter((employee) => {
-      const isActive = employee.active !== false
-      const employmentType = employee.employmentType ?? "funcionario"
+  useEffect(() => {
+    fetchFuncionarios()
+  }, [fetchFuncionarios])
 
-      if (term && !employee.name.toLowerCase().includes(term)) return false
-      if (filters.sector !== "all" && employee.department !== filters.sector) return false
-      if (filters.status === "active" && !isActive) return false
-      if (filters.status === "inactive" && isActive) return false
-      if (filters.type !== "all" && employmentType !== filters.type) return false
-
-      return true
+  // Opções de lotação: derivadas dos dados já carregados (não há endpoint
+  // de "setores" no backend) — cobre o que já apareceu na tela.
+  const [knownLotacoes, setKnownLotacoes] = useState(new Set())
+  useEffect(() => {
+    setKnownLotacoes((prev) => {
+      const next = new Set(prev)
+      items.forEach((f) => f.secretaria_lotacao && next.add(f.secretaria_lotacao))
+      return next
     })
-  }, [employees, filters])
+  }, [items])
 
-  const hasActiveFilters =
-    filters.search.trim() !== "" || filters.sector !== "all" || filters.status !== "all" || filters.type !== "all"
+  const hasActiveFilters = filters.nome !== "" || filters.status !== "" || filters.secretaria_lotacao !== ""
+
+  function clearFilters() {
+    setNomeInput("")
+    setFilters(DEFAULT_FILTERS)
+    setOffset(0)
+  }
 
   function handleOpenCreate() {
-    setEditingEmployee(null)
+    setEditingFuncionario(null)
     setModalOpen(true)
   }
 
-  function handleOpenEdit(employee) {
-    setEditingEmployee(employee)
+  function handleOpenEdit(funcionario) {
+    setEditingFuncionario(funcionario)
     setModalOpen(true)
   }
 
-  function handleToggleActive(employee) {
-    const wasActive = employee.active !== false
-    toggleEmployeeActive(employee.id)
-    logEvent({
-      type: wasActive ? "employee_removed" : "employee_updated",
-      title: wasActive ? "Funcionário inativado" : "Funcionário reativado",
-      description: `${employee.name} foi ${wasActive ? "inativado(a)" : "reativado(a)"}.`,
-      actor: user?.name ?? "Sistema",
-    })
-    toast.success(`${employee.name} ${wasActive ? "inativado(a)" : "reativado(a)"} com sucesso.`)
+  async function handleToggleDesligado(funcionario) {
+    const isDesligado = funcionario.status === "desligado"
+    try {
+      if (isDesligado) {
+        await funcionariosApi.restore(funcionario.id)
+        toast.success(`${funcionario.nome} restaurado(a) com sucesso.`)
+      } else {
+        await funcionariosApi.remove(funcionario.id)
+        toast.success(`${funcionario.nome} desligado(a) com sucesso.`)
+      }
+      fetchFuncionarios()
+    } catch (error) {
+      toast.error(error.message || "Não foi possível atualizar o funcionário.")
+    }
   }
+
+  const page = Math.floor(offset / LIMIT) + 1
+  const totalPages = Math.max(1, Math.ceil(total / LIMIT))
+
+  const lotacaoOptions = useMemo(() => Array.from(knownLotacoes).sort((a, b) => a.localeCompare(b)), [knownLotacoes])
 
   return (
     <>
@@ -103,9 +154,11 @@ export function Funcionarios() {
         title="Funcionários"
         description="Cadastro e listagem dos servidores da secretaria."
         actions={
-          <Button variant="primary" icon={Plus} onClick={handleOpenCreate}>
-            Novo Funcionário
-          </Button>
+          canWrite ? (
+            <Button variant="primary" icon={Plus} onClick={handleOpenCreate}>
+              Novo Funcionário
+            </Button>
+          ) : null
         }
       >
         <div className="mb-5 flex flex-col gap-4 rounded-2xl border border-[var(--color-border-light)] bg-[var(--color-surface-alt)] p-4">
@@ -115,130 +168,158 @@ export function Funcionarios() {
               <input
                 type="text"
                 placeholder="Buscar por nome..."
-                value={filters.search}
-                onChange={(event) => setFilters((f) => ({ ...f, search: event.target.value }))}
+                value={nomeInput}
+                onChange={(event) => setNomeInput(event.target.value)}
                 className={FIELD_INPUT}
               />
             </div>
 
             <div className={`w-full sm:w-64 ${FIELD_WRAP}`}>
-              <Building2 size={16} className="flex-shrink-0 text-[var(--color-text-muted)]" />
               <select
-                value={filters.sector}
-                onChange={(event) => setFilters((f) => ({ ...f, sector: event.target.value }))}
+                value={filters.secretaria_lotacao}
+                onChange={(event) => {
+                  setOffset(0)
+                  setFilters((f) => ({ ...f, secretaria_lotacao: event.target.value }))
+                }}
                 className={FIELD_INPUT}
               >
-                <option value="all">Todos os setores</option>
-                {sectors.map((sector) => (
-                  <option key={sector} value={sector}>
-                    {sector}
+                <option value="">Todas as lotações</option>
+                {lotacaoOptions.map((lotacao) => (
+                  <option key={lotacao} value={lotacao}>
+                    {lotacao}
                   </option>
                 ))}
               </select>
             </div>
 
             {hasActiveFilters && (
-              <Button
-                type="button"
-                variant="ghost"
-                icon={X}
-                onClick={() => setFilters(DEFAULT_FILTERS)}
-                className="flex-shrink-0"
-              >
+              <Button type="button" variant="ghost" icon={X} onClick={clearFilters} className="flex-shrink-0">
                 Limpar filtros
               </Button>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs font-semibold text-[var(--color-text-muted)]">Status</span>
-              <RadioGroup
-                name="status-filter"
-                options={STATUS_OPTIONS}
-                value={filters.status}
-                onChange={(value) => setFilters((f) => ({ ...f, status: value }))}
-              />
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs font-semibold text-[var(--color-text-muted)]">Vínculo</span>
-              <RadioGroup
-                name="type-filter"
-                options={TYPE_OPTIONS}
-                value={filters.type}
-                onChange={(value) => setFilters((f) => ({ ...f, type: value }))}
-              />
-            </div>
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-semibold text-[var(--color-text-muted)]">Status</span>
+            <RadioGroup
+              name="status-filter"
+              options={STATUS_OPTIONS}
+              value={filters.status}
+              onChange={(value) => {
+                setOffset(0)
+                setFilters((f) => ({ ...f, status: value }))
+              }}
+            />
           </div>
         </div>
 
-        {filteredEmployees.length === 0 ? (
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-[var(--color-text-muted)]">
+            <Loader2 size={18} className="animate-spin" />
+            Carregando funcionários...
+          </div>
+        ) : items.length === 0 ? (
           <p className={PLACEHOLDER_TEXT}>Nenhum funcionário encontrado com os filtros selecionados.</p>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredEmployees.map((employee) => {
-              const isActive = employee.active !== false
+          <>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {items.map((funcionario) => {
+                const isDesligado = funcionario.status === "desligado"
 
-              return (
-                <div
-                  key={employee.id}
-                  className={`flex flex-col gap-3.5 rounded-2xl border border-[var(--color-border-light)] bg-[var(--color-surface-alt)] p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-card)] ${
-                    isActive ? "" : "opacity-60"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className={`h-[38px] w-[38px] text-[13px] ${AVATAR_CHIP}`}>{initials(employee.name)}</span>
-                    <div className="flex min-w-0 flex-1 flex-col leading-tight">
-                      <span className="truncate text-sm font-bold text-[var(--color-text-h)]">{employee.name}</span>
-                      <span className="truncate text-xs text-[var(--color-text-muted)]">{employee.department}</span>
+                return (
+                  <div
+                    key={funcionario.id}
+                    className={`flex flex-col gap-3.5 rounded-2xl border border-[var(--color-border-light)] bg-[var(--color-surface-alt)] p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-card)] ${
+                      isDesligado ? "opacity-60" : ""
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className={`h-[38px] w-[38px] text-[13px] ${AVATAR_CHIP}`}>{initials(funcionario.nome)}</span>
+                      <div className="flex min-w-0 flex-1 flex-col leading-tight">
+                        <span className="truncate text-sm font-bold text-[var(--color-text-h)]">{funcionario.nome}</span>
+                        <span className="truncate text-xs text-[var(--color-text-muted)]">
+                          {funcionario.cargo || "Sem cargo"}
+                          {funcionario.secretaria_lotacao ? ` · ${funcionario.secretaria_lotacao}` : ""}
+                        </span>
+                      </div>
+                      <span className={`${STATUS_BADGE} ${STATUS_BADGE_CLASS[funcionario.status] ?? STATUS_BADGE_WARNING}`}>
+                        {STATUS_LABEL[funcionario.status] ?? funcionario.status}
+                      </span>
                     </div>
-                    {!isActive && <span className={`${STATUS_BADGE} ${STATUS_BADGE_WARNING}`}>Inativo</span>}
-                  </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      variant="secondary"
-                      icon={RefreshCw}
-                      className={CARD_ACTION_BUTTON}
-                      onClick={() => handleOpenEdit(employee)}
-                    >
-                      Atualizar
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      icon={Paperclip}
-                      className={CARD_ACTION_BUTTON}
-                      onClick={() => toast("Nenhum anexo disponível ainda.")}
-                    >
-                      Anexos
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      icon={FileText}
-                      className={CARD_ACTION_BUTTON}
-                      onClick={() => setRecordEmployee(employee)}
-                    >
-                      Ficha
-                    </Button>
-                    <Button
-                      variant={isActive ? "danger" : "secondary"}
-                      icon={isActive ? UserX : UserCheck}
-                      className={CARD_ACTION_BUTTON}
-                      onClick={() => handleToggleActive(employee)}
-                    >
-                      {isActive ? "Inativar" : "Reativar"}
-                    </Button>
+                    <div className={`grid gap-2 ${canWrite ? "grid-cols-3" : "grid-cols-1"}`}>
+                      <Button
+                        variant="secondary"
+                        icon={FileText}
+                        className="justify-center px-2 py-[7px] text-[12.5px]"
+                        onClick={() => setRecordFuncionario(funcionario)}
+                      >
+                        Ficha
+                      </Button>
+                      {canWrite && (
+                        <>
+                          <Button
+                            variant="secondary"
+                            icon={RefreshCw}
+                            className="justify-center px-2 py-[7px] text-[12.5px]"
+                            onClick={() => handleOpenEdit(funcionario)}
+                          >
+                            Editar
+                          </Button>
+                          <Button
+                            variant={isDesligado ? "secondary" : "danger"}
+                            icon={isDesligado ? RotateCcw : UserX}
+                            className="justify-center px-2 py-[7px] text-[12.5px]"
+                            onClick={() => handleToggleDesligado(funcionario)}
+                          >
+                            {isDesligado ? "Restaurar" : "Desligar"}
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )
-            })}
-          </div>
+                )
+              })}
+            </div>
+
+            <div className="mt-5 flex items-center justify-between gap-3">
+              <span className="text-xs text-[var(--color-text-muted)]">
+                {total} funcionário{total === 1 ? "" : "s"} · página {page} de {totalPages}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  variant="ghost"
+                  icon={ChevronLeft}
+                  disabled={offset === 0}
+                  onClick={() => setOffset((o) => Math.max(0, o - LIMIT))}
+                >
+                  Anterior
+                </Button>
+                <Button
+                  variant="ghost"
+                  icon={ChevronRight}
+                  disabled={offset + LIMIT >= total}
+                  onClick={() => setOffset((o) => o + LIMIT)}
+                >
+                  Próxima
+                </Button>
+              </div>
+            </div>
+          </>
         )}
       </Card>
 
-      <EmployeeFormModal open={modalOpen} onClose={() => setModalOpen(false)} employee={editingEmployee} />
-      <EmployeeRecordModal employee={recordEmployee} onClose={() => setRecordEmployee(null)} />
+      <EmployeeFormModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        funcionario={editingFuncionario}
+        onSuccess={fetchFuncionarios}
+      />
+      <EmployeeRecordModal
+        funcionario={recordFuncionario}
+        onClose={() => setRecordFuncionario(null)}
+        onChanged={fetchFuncionarios}
+      />
     </>
   )
 }

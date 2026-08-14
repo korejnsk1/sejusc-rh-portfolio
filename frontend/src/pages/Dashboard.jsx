@@ -1,27 +1,40 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { CalendarClock, CheckCircle2, ClipboardList, Loader2, Plus, UserCheck, Users, XCircle } from "lucide-react"
+import { useNavigate } from "react-router-dom"
+import { CakeIcon, CalendarClock, Loader2, Plus, Umbrella, UserCheck, Users } from "lucide-react"
 import { Card } from "../components/ui/Card"
 import { StatCard } from "../components/ui/StatCard"
 import { Button } from "../components/ui/Button"
-import { EmployeeFormModal } from "../components/employees/EmployeeFormModal"
-import { useEmployees } from "../context/EmployeesContext"
+import { useAuth } from "../context/AuthContext"
+import { dashboardApi } from "../lib/dashboardApi"
+import { PLACEHOLDER_TEXT } from "../styles/uiClasses"
 
 export function Dashboard() {
-  const { employees } = useEmployees()
-  const [employeeModalOpen, setEmployeeModalOpen] = useState(false)
+  const { user } = useAuth()
+  const canWrite = user?.role === "admin" || user?.role === "rh"
+  const navigate = useNavigate()
 
-  function handlePromiseToast() {
-    const fakeRequest = new Promise((resolve, reject) => {
-      setTimeout(() => (Math.random() > 0.3 ? resolve() : reject()), 1500)
-    })
+  const [metricas, setMetricas] = useState(null)
+  const [loading, setLoading] = useState(true)
 
-    toast.promise(fakeRequest, {
-      loading: "Salvando...",
-      success: "Registro salvo com sucesso.",
-      error: "Falha ao salvar o registro.",
-    })
-  }
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    dashboardApi
+      .metricas()
+      .then((data) => {
+        if (!cancelled) setMetricas(data)
+      })
+      .catch((error) => {
+        if (!cancelled) toast.error(error.message || "Não foi possível carregar as métricas do painel.")
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   return (
     <div className="flex flex-col gap-6">
@@ -32,30 +45,79 @@ export function Dashboard() {
             Resumo das atividades do setor de Recursos Humanos.
           </p>
         </div>
-        <Button variant="primary" icon={Plus} onClick={() => setEmployeeModalOpen(true)}>
-          Novo Funcionário
-        </Button>
+        {canWrite && (
+          <Button variant="primary" icon={Plus} onClick={() => navigate("/funcionarios")}>
+            Novo Funcionário
+          </Button>
+        )}
       </div>
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
-        <StatCard icon={Users} label="Funcionários ativos" value={employees.length} variant="info" />
-        <StatCard icon={UserCheck} label="Presenças hoje" value="112" variant="secondary" />
-        <StatCard icon={ClipboardList} label="Solicitações pendentes" value="7" variant="warning" />
-        <StatCard icon={CalendarClock} label="Eventos este mês" value="4" variant="error" />
-      </div>
-
-      <Card title="Painel Power BI" description="Relatório interativo com indicadores do setor.">
-        <div className="relative aspect-video overflow-hidden rounded-xl bg-[var(--color-surface-alt)]">
-          <iframe
-            title="Painel Power BI"
-            src="https://app.powerbi.com/view?r=eyJrIjoiMWFlZWRmYzItOGRiOC00ZjU0LWIzOTgtMzMzYjc5OTk1NDc0IiwidCI6Ijg1NDczOTk4LTFmODEtNDAxMS1iYzk3LTg3YWUwNGU2MTIwNCJ9"
-            allowFullScreen
-            className="absolute inset-0 h-full w-full border-0"
-          />
+      {loading ? (
+        <div className="flex items-center justify-center gap-2 py-10 text-[var(--color-text-muted)]">
+          <Loader2 size={18} className="animate-spin" />
+          Carregando métricas...
         </div>
-      </Card>
+      ) : (
+        <>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
+            <StatCard icon={Users} label="Funcionários ativos" value={metricas?.funcionarios_ativos ?? "—"} variant="info" />
+            <StatCard icon={UserCheck} label="Estagiários ativos" value={metricas?.estagiarios_ativos ?? "—"} variant="secondary" />
+            <StatCard icon={Umbrella} label="Funcionários em férias" value={metricas?.funcionarios_em_ferias ?? "—"} variant="warning" />
+            <StatCard
+              icon={CalendarClock}
+              label="Estágios vencendo em 30 dias"
+              value={metricas?.estagios_vencendo_em_30_dias?.length ?? "—"}
+              variant="error"
+            />
+          </div>
 
-      <EmployeeFormModal open={employeeModalOpen} onClose={() => setEmployeeModalOpen(false)} />
+          <Card title="Aniversariantes do mês" description="Funcionários que fazem aniversário este mês.">
+            {!metricas?.aniversariantes_do_mes?.length ? (
+              <p className={PLACEHOLDER_TEXT}>Nenhum aniversariante este mês.</p>
+            ) : (
+              <div className="flex flex-col gap-1">
+                {metricas.aniversariantes_do_mes.map((pessoa) => (
+                  <div key={pessoa.id} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-[var(--color-surface-alt)]">
+                    <CakeIcon size={16} className="flex-shrink-0 text-[var(--color-text-muted)]" />
+                    <span className="min-w-0 flex-1 truncate text-sm text-[var(--color-text-h)]">
+                      {pessoa.nome} <span className="text-[var(--color-text-muted)]">· {pessoa.cargo || "—"}</span>
+                    </span>
+                    <span className="flex-shrink-0 text-xs font-semibold text-[var(--color-text-muted)]">dia {pessoa.dia}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          {metricas?.estagios_vencendo_em_30_dias?.length > 0 && (
+            <Card title="Estágios vencendo em 30 dias" description="Contratos de estágio próximos do fim.">
+              <div className="flex flex-col gap-1">
+                {metricas.estagios_vencendo_em_30_dias.map((pessoa) => (
+                  <div key={pessoa.id} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-[var(--color-surface-alt)]">
+                    <span className="min-w-0 flex-1 truncate text-sm text-[var(--color-text-h)]">
+                      {pessoa.nome} <span className="text-[var(--color-text-muted)]">· {pessoa.cargo || "—"}</span>
+                    </span>
+                    <span className="flex-shrink-0 text-xs font-semibold text-[var(--color-text-muted)]">
+                      até {pessoa.data_fim_estagio}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          <Card title="Painel Power BI" description="Relatório interativo com indicadores do setor.">
+            <div className="relative aspect-video overflow-hidden rounded-xl bg-[var(--color-surface-alt)]">
+              <iframe
+                title="Painel Power BI"
+                src="https://app.powerbi.com/view?r=eyJrIjoiMWFlZWRmYzItOGRiOC00ZjU0LWIzOTgtMzMzYjc5OTk1NDc0IiwidCI6Ijg1NDczOTk4LTFmODEtNDAxMS1iYzk3LTg3YWUwNGU2MTIwNCJ9"
+                allowFullScreen
+                className="absolute inset-0 h-full w-full border-0"
+              />
+            </div>
+          </Card>
+        </>
+      )}
     </div>
   )
 }

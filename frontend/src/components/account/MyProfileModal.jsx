@@ -5,7 +5,7 @@ import { AVATAR_CHIP, FIELD_LABEL, FIELD_WRAP, FIELD_INPUT, STATUS_BADGE, STATUS
 const ROLE_LABELS = {
   admin: "Administrador",
   rh: "RH",
-  secretaria: "Secretaria (somente leitura)",
+  secretaria: "Secretaria",
 }
 
 function fmtDate(iso) {
@@ -63,11 +63,6 @@ export function MyProfileModal({ open, onClose }) {
             <ReadOnlyField label="Termo de uso" value={user.termoAceito ? "Aceito" : "Pendente"} />
             <ReadOnlyField label="Conta criada em" value={fmtDate(user.createdAt)} />
           </div>
-
-          <p className="text-xs text-[var(--color-text-muted)]">
-            Nome, cargo e papel só podem ser alterados por um administrador. Para trocar sua senha, use "Redefinir
-            senha" no menu da conta.
-          </p>
         </div>
       )}
     </Modal>

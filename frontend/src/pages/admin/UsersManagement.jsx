@@ -6,7 +6,6 @@ import { Button } from "../../components/ui/Button"
 import { AddUserModal } from "../../components/admin/AddUserModal"
 import { EditUserRoleModal } from "../../components/admin/EditUserRoleModal"
 import { ResetUserPasswordModal } from "../../components/admin/ResetUserPasswordModal"
-import { useHistory } from "../../context/HistoryContext"
 import { useAuth } from "../../context/AuthContext"
 import { usuariosApi } from "../../lib/usuariosApi"
 import {
@@ -33,7 +32,6 @@ function initialsOf(name) {
 }
 
 export function UsersManagement() {
-  const { logEvent } = useHistory()
   const { user } = useAuth()
   const isAdmin = user?.role === "admin"
 
@@ -74,12 +72,6 @@ export function UsersManagement() {
         cargo: usuario.cargo,
         role: usuario.role,
         ativo: !usuario.ativo,
-      })
-      logEvent({
-        type: usuario.ativo ? "employee_removed" : "employee_updated",
-        title: usuario.ativo ? "Usuário desativado" : "Usuário reativado",
-        description: `${usuario.nome} teve o acesso ${usuario.ativo ? "desativado" : "reativado"}.`,
-        actor: user?.name ?? "Sistema",
       })
       toast.success(`${usuario.nome} ${usuario.ativo ? "desativado(a)" : "reativado(a)"} com sucesso.`)
       await fetchUsuarios()

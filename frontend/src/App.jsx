@@ -42,11 +42,8 @@ function App() {
                         <Route path="/funcionarios" element={<Funcionarios />} />
                         <Route path="/calendario" element={<Calendario />} />
 
-                        <Route element={<RequireRole roles={["admin", "secretaria"]} />}>
-                          <Route path="/historico" element={<Historico />} />
-                        </Route>
-
                         <Route element={<RequireRole roles={["admin"]} />}>
+                          <Route path="/historico" element={<Historico />} />
                           <Route path="/administracao/usuarios" element={<UsersManagement />} />
                           <Route path="/administracao/senhas" element={<PasswordResets />} />
                           <Route path="/administracao/auditoria" element={<Auditoria />} />

@@ -56,3 +56,13 @@ export const api = {
   put: (path, body) => request(path, { method: "PUT", body: JSON.stringify(body) }),
   delete: (path) => request(path, { method: "DELETE" }),
 }
+
+// Monta querystring a partir de um objeto, pulando chaves undefined/null/"".
+export function toQuery(params) {
+  const usp = new URLSearchParams()
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined && value !== null && value !== "") usp.set(key, value)
+  }
+  const qs = usp.toString()
+  return qs ? `?${qs}` : ""
+}

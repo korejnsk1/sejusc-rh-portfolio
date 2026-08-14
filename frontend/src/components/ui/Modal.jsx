@@ -4,6 +4,7 @@ import { X } from "lucide-react"
 const SIZES = {
   md: "max-w-[400px]",
   lg: "max-w-[540px]",
+  xl: "max-w-[760px]",
 }
 
 export function Modal({ open, onClose, title, children, size = "md" }) {
@@ -25,7 +26,7 @@ export function Modal({ open, onClose, title, children, size = "md" }) {
     >
       <div
         className={[
-          "animate-scale-in relative w-full overflow-hidden rounded-3xl border border-[var(--color-border-light)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-pop)]",
+          "animate-scale-in relative flex max-h-[85vh] w-full flex-col overflow-hidden rounded-3xl border border-[var(--color-border-light)] bg-[var(--color-surface)] shadow-[var(--shadow-pop)]",
           SIZES[size] ?? SIZES.md,
         ].join(" ")}
         onClick={(event) => event.stopPropagation()}
@@ -36,7 +37,7 @@ export function Modal({ open, onClose, title, children, size = "md" }) {
           className="pointer-events-none absolute -top-16 -right-16 -z-10 h-40 w-40 rounded-full bg-gradient-to-br from-sky-500/10 to-blue-600/5 blur-3xl"
         />
 
-        <div className="relative mb-4 flex items-center justify-between">
+        <div className="relative flex flex-shrink-0 items-center justify-between p-6 pb-4">
           <h2 className="font-heading text-[17px] font-bold text-[var(--color-text-h)]">{title}</h2>
           <button
             type="button"
@@ -47,7 +48,7 @@ export function Modal({ open, onClose, title, children, size = "md" }) {
             <X size={18} />
           </button>
         </div>
-        <div>{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">{children}</div>
       </div>
     </div>
   )

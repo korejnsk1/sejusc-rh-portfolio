@@ -4,15 +4,13 @@ import { Eye, EyeOff } from "lucide-react"
 import { Modal } from "../ui/Modal"
 import { Button } from "../ui/Button"
 import { useAuth } from "../../context/AuthContext"
-import { useHistory } from "../../context/HistoryContext"
 import { authApi } from "../../lib/authApi"
 import { FIELD_LABEL, FIELD_WRAP, FIELD_INPUT, FIELD_TOGGLE } from "../../styles/uiClasses"
 
 const initialState = { senhaAtual: "", senha: "", confirmarSenha: "" }
 
 export function ChangePasswordModal({ open, onClose }) {
-  const { user, refreshUser } = useAuth()
-  const { logEvent } = useHistory()
+  const { refreshUser } = useAuth()
   const [form, setForm] = useState(initialState)
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -48,12 +46,6 @@ export function ChangePasswordModal({ open, onClose }) {
     try {
       await authApi.changePassword(form.senhaAtual, form.senha)
       await refreshUser()
-      logEvent({
-        type: "password_reset",
-        title: "Senha alterada",
-        description: `${user?.name ?? "Usuário"} redefiniu a própria senha.`,
-        actor: user?.name ?? "Usuário",
-      })
       toast.success("Senha redefinida com sucesso.")
       handleClose()
     } catch (error) {
