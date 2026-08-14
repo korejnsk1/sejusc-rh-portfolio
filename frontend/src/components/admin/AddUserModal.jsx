@@ -17,7 +17,7 @@ const ROLES = [
 
 const initialState = { nome: "", matricula: "", cpf: "", cargo: "", role: "", senha: "", confirmSenha: "" }
 
-export function AddUserModal({ open, onClose }) {
+export function AddUserModal({ open, onClose, onSuccess }) {
   const { logEvent } = useHistory()
   const { user } = useAuth()
   const [form, setForm] = useState(initialState)
@@ -82,6 +82,7 @@ export function AddUserModal({ open, onClose }) {
         actor: user?.name ?? "Sistema",
       })
       toast.success(`${nome} cadastrado(a) com sucesso.`)
+      onSuccess?.()
       handleClose()
     } catch (error) {
       toast.error(error.message || "Não foi possível cadastrar o usuário.")

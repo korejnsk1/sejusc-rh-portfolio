@@ -1,34 +1,85 @@
-import { useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
-import { Pencil, Plus, UserCheck, UserX } from "lucide-react"
+import { KeyRound, Loader2, Pencil, Plus, UserCheck, UserX } from "lucide-react"
 import { Card } from "../../components/ui/Card"
 import { Button } from "../../components/ui/Button"
-import { EmployeeFormModal } from "../../components/employees/EmployeeFormModal"
 import { AddUserModal } from "../../components/admin/AddUserModal"
-import { useEmployees } from "../../context/EmployeesContext"
+import { EditUserRoleModal } from "../../components/admin/EditUserRoleModal"
+import { ResetUserPasswordModal } from "../../components/admin/ResetUserPasswordModal"
 import { useHistory } from "../../context/HistoryContext"
 import { useAuth } from "../../context/AuthContext"
-import { STATUS_BADGE, STATUS_BADGE_SUCCESS, STATUS_BADGE_WARNING, AVATAR_CHIP } from "../../styles/uiClasses"
+import { usuariosApi } from "../../lib/usuariosApi"
+import {
+  STATUS_BADGE,
+  STATUS_BADGE_SUCCESS,
+  STATUS_BADGE_WARNING,
+  AVATAR_CHIP,
+  PLACEHOLDER_TEXT,
+} from "../../styles/uiClasses"
+
+const ROLE_LABELS = {
+  admin: "Administrador",
+  rh: "RH",
+  secretaria: "Secretaria",
+}
+
+function initialsOf(name) {
+  return (name || "")
+    .split(" ")
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase()
+}
 
 export function UsersManagement() {
-  const { employees, toggleEmployeeActive } = useEmployees()
   const { logEvent } = useHistory()
   const { user } = useAuth()
   const isAdmin = user?.role === "admin"
 
-  const [addModalOpen, setAddModalOpen] = useState(false)
-  const [editingEmployee, setEditingEmployee] = useState(null)
+  const [usuarios, setUsuarios] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [togglingId, setTogglingId] = useState(null)
 
-  function handleToggleActive(employee) {
-    const wasActive = employee.active !== false
-    toggleEmployeeActive(employee.id)
-    logEvent({
-      type: wasActive ? "employee_removed" : "employee_updated",
-      title: wasActive ? "Usuário desativado" : "Usuário reativado",
-      description: `${employee.name} teve o acesso ${wasActive ? "desativado" : "reativado"}.`,
-      actor: user?.name ?? "Sistema",
-    })
-    toast.success(`${employee.name} ${wasActive ? "desativado(a)" : "reativado(a)"} com sucesso.`)
+  const [addModalOpen, setAddModalOpen] = useState(false)
+  const [editingUsuario, setEditingUsuario] = useState(null)
+  const [resettingUsuario, setResettingUsuario] = useState(null)
+
+  const fetchUsuarios = useCallback(async () => {
+    setLoading(true)
+    try {
+      const data = await usuariosApi.list()
+      setUsuarios(data ?? [])
+    } catch (error) {
+      toast.error(error.message || "Não foi possível carregar os usuários.")
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchUsuarios()
+  }, [fetchUsuarios])
+
+  const activeAdminCount = usuarios.filter((u) => u.role === "admin" && u.ativo).length
+
+  async function handleToggleActive(usuario) {
+    setTogglingId(usuario.id)
+    try {
+      await usuariosApi.updateRoleStatus(usuario.id, { role: usuario.role, ativo: !usuario.ativo })
+      logEvent({
+        type: usuario.ativo ? "employee_removed" : "employee_updated",
+        title: usuario.ativo ? "Usuário desativado" : "Usuário reativado",
+        description: `${usuario.nome} teve o acesso ${usuario.ativo ? "desativado" : "reativado"}.`,
+        actor: user?.name ?? "Sistema",
+      })
+      toast.success(`${usuario.nome} ${usuario.ativo ? "desativado(a)" : "reativado(a)"} com sucesso.`)
+      await fetchUsuarios()
+    } catch (error) {
+      toast.error(error.message || "Não foi possível atualizar o usuário.")
+    } finally {
+      setTogglingId(null)
+    }
   }
 
   return (
@@ -44,64 +95,90 @@ export function UsersManagement() {
           ) : null
         }
       >
-        <div className="flex flex-col gap-1">
-          {employees.map((employee) => {
-            const isActive = employee.active !== false
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-[var(--color-text-muted)]">
+            <Loader2 size={18} className="animate-spin" />
+            Carregando usuários...
+          </div>
+        ) : usuarios.length === 0 ? (
+          <p className={PLACEHOLDER_TEXT}>Nenhum usuário cadastrado ainda.</p>
+        ) : (
+          <div className="flex flex-col gap-1">
+            {usuarios.map((usuario) => {
+              const isSelf = usuario.id === user?.id
+              const isLastActiveAdmin = usuario.role === "admin" && usuario.ativo && activeAdminCount <= 1
+              const toggling = togglingId === usuario.id
 
-            return (
-              <div
-                key={employee.id}
-                className={`flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-[var(--color-surface-alt)] max-sm:flex-wrap ${
-                  isActive ? "" : "opacity-60"
-                }`}
-              >
-                <span className={`h-9 w-9 text-[13px] ${AVATAR_CHIP}`}>
-                  {employee.name
-                    .split(" ")
-                    .map((part) => part[0])
-                    .slice(0, 2)
-                    .join("")
-                    .toUpperCase()}
-                </span>
-                <div className="flex min-w-0 flex-1 flex-col leading-tight">
-                  <span className="text-sm font-semibold text-[var(--color-text-h)]">{employee.name}</span>
-                  <span className="truncate text-xs text-[var(--color-text-muted)]">
-                    {employee.role || "Sem cargo definido"}
-                    {employee.department ? ` · ${employee.department}` : ""}
+              return (
+                <div
+                  key={usuario.id}
+                  className={`flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-[var(--color-surface-alt)] max-sm:flex-wrap ${
+                    usuario.ativo ? "" : "opacity-60"
+                  }`}
+                >
+                  <span className={`h-9 w-9 text-[13px] ${AVATAR_CHIP}`}>{initialsOf(usuario.nome)}</span>
+                  <div className="flex min-w-0 flex-1 flex-col leading-tight">
+                    <span className="text-sm font-semibold text-[var(--color-text-h)]">
+                      {usuario.nome}
+                      {isSelf && <span className="ml-1.5 text-xs font-normal text-[var(--color-text-muted)]">(você)</span>}
+                    </span>
+                    <span className="truncate text-xs text-[var(--color-text-muted)]">
+                      {ROLE_LABELS[usuario.role] ?? usuario.role}
+                      {usuario.cargo ? ` · ${usuario.cargo}` : ""} · {usuario.matricula}
+                    </span>
+                  </div>
+                  <span className={`${STATUS_BADGE} ${usuario.ativo ? STATUS_BADGE_SUCCESS : STATUS_BADGE_WARNING}`}>
+                    {usuario.ativo ? "Ativo" : "Inativo"}
                   </span>
+                  <div className="flex flex-shrink-0 gap-1 max-sm:w-full max-sm:justify-end">
+                    <Button
+                      variant="ghost"
+                      icon={KeyRound}
+                      onClick={() => setResettingUsuario(usuario)}
+                      aria-label={`Redefinir senha de ${usuario.nome}`}
+                    >
+                      Redefinir senha
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      icon={Pencil}
+                      onClick={() => setEditingUsuario(usuario)}
+                      disabled={isSelf}
+                      title={isSelf ? "Use a tela de perfil para alterar a própria conta" : undefined}
+                      aria-label={`Editar ${usuario.nome}`}
+                    >
+                      Editar
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      icon={toggling ? Loader2 : usuario.ativo ? UserX : UserCheck}
+                      onClick={() => handleToggleActive(usuario)}
+                      disabled={isSelf || toggling || (usuario.ativo && isLastActiveAdmin)}
+                      title={
+                        isSelf
+                          ? "Use a tela de perfil para alterar a própria conta"
+                          : usuario.ativo && isLastActiveAdmin
+                            ? "Não é possível desativar o último administrador ativo"
+                            : undefined
+                      }
+                      aria-label={`${usuario.ativo ? "Desativar" : "Reativar"} ${usuario.nome}`}
+                    >
+                      {usuario.ativo ? "Desativar" : "Reativar"}
+                    </Button>
+                  </div>
                 </div>
-                <span className={`${STATUS_BADGE} ${isActive ? STATUS_BADGE_SUCCESS : STATUS_BADGE_WARNING}`}>
-                  {isActive ? "Ativo" : "Inativo"}
-                </span>
-                <div className="flex flex-shrink-0 gap-1 max-sm:w-full max-sm:justify-end">
-                  <Button
-                    variant="ghost"
-                    icon={Pencil}
-                    onClick={() => setEditingEmployee(employee)}
-                    aria-label={`Editar ${employee.name}`}
-                  >
-                    Editar
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    icon={isActive ? UserX : UserCheck}
-                    onClick={() => handleToggleActive(employee)}
-                    aria-label={`${isActive ? "Desativar" : "Reativar"} ${employee.name}`}
-                  >
-                    {isActive ? "Desativar" : "Reativar"}
-                  </Button>
-                </div>
-              </div>
-            )
-          })}
-        </div>
+              )
+            })}
+          </div>
+        )}
       </Card>
 
-      <AddUserModal open={addModalOpen} onClose={() => setAddModalOpen(false)} />
-      <EmployeeFormModal
-        open={Boolean(editingEmployee)}
-        onClose={() => setEditingEmployee(null)}
-        employee={editingEmployee}
+      <AddUserModal open={addModalOpen} onClose={() => setAddModalOpen(false)} onSuccess={fetchUsuarios} />
+      <EditUserRoleModal usuario={editingUsuario} onClose={() => setEditingUsuario(null)} onSuccess={fetchUsuarios} />
+      <ResetUserPasswordModal
+        usuario={resettingUsuario}
+        onClose={() => setResettingUsuario(null)}
+        onSuccess={fetchUsuarios}
       />
     </>
   )

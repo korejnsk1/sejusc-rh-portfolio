@@ -31,7 +31,9 @@ const NAV_ITEMS = [
   { to: "/frequencia", label: "Frequência", icon: CalendarCheck },
   { to: "/funcionarios", label: "Funcionários", icon: Users },
   { to: "/calendario", label: "Calendário", icon: Calendar },
-  { to: "/historico", label: "Histórico", icon: History },
+  // Histórico é visível só pra admin e secretaria (pedido explícito — RH
+  // não vê essa tela, mesmo tendo permissão de escrita em outras).
+  { to: "/historico", label: "Histórico", icon: History, roles: ["admin", "secretaria"] },
 ]
 
 const ADMIN_ITEMS = [
@@ -75,6 +77,7 @@ export function Sidebar() {
   const { logEvent } = useHistory()
   const location = useLocation()
 
+  const isAdmin = user?.role === "admin"
   const isAdminRoute = location.pathname.startsWith("/administracao")
   const [adminOpen, setAdminOpen] = useState(isAdminRoute)
   const [collapsed, setCollapsed] = useState(readStoredCollapsed)
@@ -160,46 +163,52 @@ export function Sidebar() {
         </span>
 
         <nav className="flex flex-col gap-0.5">
-          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end} className={makeNavLinkClass(showLabel)} title={showLabel ? undefined : label}>
-              <Icon size={18} className="flex-shrink-0" />
-              <span className={labelClass}>{label}</span>
-            </NavLink>
-          ))}
-
-          <button
-            type="button"
-            className={[
-              NAV_LINK_BASE,
-              rowJustify,
-              "w-full cursor-pointer border-0 bg-transparent",
-              isAdminRoute && NAV_LINK_ACTIVE,
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            onClick={() => setAdminOpen((v) => !v)}
-            title={showLabel ? undefined : "Administração"}
-          >
-            <ShieldCheck size={18} className="flex-shrink-0" />
-            <span className={labelClass}>Administração</span>
-            <ChevronDown
-              size={16}
-              className={`ml-auto flex-shrink-0 transition-transform duration-200 ${blockLabelClass} ${adminOpen ? "rotate-180" : ""}`}
-            />
-          </button>
-
-          <div
-            className={`flex flex-col gap-0.5 overflow-hidden transition-[max-height] duration-200 ${
-              showLabel ? "md:flex" : "hidden"
-            } ${adminOpen ? "max-h-60" : "max-h-0"}`}
-          >
-            {ADMIN_ITEMS.map(({ to, label, icon: Icon }) => (
-              <NavLink key={to} to={to} className={subLinkClass}>
-                <Icon size={16} className="flex-shrink-0" />
+          {NAV_ITEMS.filter((item) => !item.roles || item.roles.includes(user?.role)).map(
+            ({ to, label, icon: Icon, end }) => (
+              <NavLink key={to} to={to} end={end} className={makeNavLinkClass(showLabel)} title={showLabel ? undefined : label}>
+                <Icon size={18} className="flex-shrink-0" />
                 <span className={labelClass}>{label}</span>
               </NavLink>
-            ))}
-          </div>
+            ),
+          )}
+
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                className={[
+                  NAV_LINK_BASE,
+                  rowJustify,
+                  "w-full cursor-pointer border-0 bg-transparent",
+                  isAdminRoute && NAV_LINK_ACTIVE,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                onClick={() => setAdminOpen((v) => !v)}
+                title={showLabel ? undefined : "Administração"}
+              >
+                <ShieldCheck size={18} className="flex-shrink-0" />
+                <span className={labelClass}>Administração</span>
+                <ChevronDown
+                  size={16}
+                  className={`ml-auto flex-shrink-0 transition-transform duration-200 ${blockLabelClass} ${adminOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+
+              <div
+                className={`flex flex-col gap-0.5 overflow-hidden transition-[max-height] duration-200 ${
+                  showLabel ? "md:flex" : "hidden"
+                } ${adminOpen ? "max-h-60" : "max-h-0"}`}
+              >
+                {ADMIN_ITEMS.map(({ to, label, icon: Icon }) => (
+                  <NavLink key={to} to={to} className={subLinkClass}>
+                    <Icon size={16} className="flex-shrink-0" />
+                    <span className={labelClass}>{label}</span>
+                  </NavLink>
+                ))}
+              </div>
+            </>
+          )}
         </nav>
       </div>
 

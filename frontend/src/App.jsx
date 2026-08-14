@@ -7,6 +7,7 @@ import { HistoryProvider } from "./context/HistoryContext"
 import { HolidaysProvider } from "./context/HolidaysContext"
 import { SectorsProvider } from "./context/SectorsContext"
 import { ProtectedRoute } from "./components/auth/ProtectedRoute"
+import { RequireRole } from "./components/auth/RequireRole"
 import { MainLayout } from "./layouts/MainLayout"
 import { Login } from "./pages/Login"
 import { Equipe } from "./pages/Equipe"
@@ -40,12 +41,19 @@ function App() {
                         <Route path="/frequencia" element={<Frequencia />} />
                         <Route path="/funcionarios" element={<Funcionarios />} />
                         <Route path="/calendario" element={<Calendario />} />
-                        <Route path="/historico" element={<Historico />} />
-                        <Route path="/administracao/usuarios" element={<UsersManagement />} />
-                        <Route path="/administracao/senhas" element={<PasswordResets />} />
-                        <Route path="/administracao/auditoria" element={<Auditoria />} />
-                        <Route path="/administracao/configuracoes" element={<Configuracoes />} />
-                        <Route path="/administracao/setores" element={<Setores />} />
+
+                        <Route element={<RequireRole roles={["admin", "secretaria"]} />}>
+                          <Route path="/historico" element={<Historico />} />
+                        </Route>
+
+                        <Route element={<RequireRole roles={["admin"]} />}>
+                          <Route path="/administracao/usuarios" element={<UsersManagement />} />
+                          <Route path="/administracao/senhas" element={<PasswordResets />} />
+                          <Route path="/administracao/auditoria" element={<Auditoria />} />
+                          <Route path="/administracao/configuracoes" element={<Configuracoes />} />
+                          <Route path="/administracao/setores" element={<Setores />} />
+                        </Route>
+
                         <Route path="*" element={<NotFound />} />
                       </Route>
                     </Route>
