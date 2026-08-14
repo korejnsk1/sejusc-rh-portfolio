@@ -40,6 +40,17 @@ export function AuthProvider({ children }) {
     return nextUser
   }, [])
 
+  // Rehidrata o usuário a partir de /auth/me — usado depois da troca de
+  // senha do primeiro acesso, pra pegar primeiro_acesso:false do backend
+  // em vez de confiar num patch otimista local.
+  const refreshUser = useCallback(async () => {
+    const usuario = await authApi.me()
+    const nextUser = mapUsuario(usuario)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser))
+    setUser(nextUser)
+    return nextUser
+  }, [])
+
   const logout = useCallback(() => {
     authApi.logout()
     localStorage.removeItem(STORAGE_KEY)
@@ -47,7 +58,7 @@ export function AuthProvider({ children }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, logout }}>
+    <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   )

@@ -1,12 +1,20 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom"
 import { useAuth } from "../../context/AuthContext"
+import { FirstAccessScreen } from "./FirstAccessScreen"
 
 export function ProtectedRoute() {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, user } = useAuth()
   const location = useLocation()
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location }} />
+  }
+
+  // primeiro_acesso:true — trava o resto do sistema até a troca de senha
+  // (ver API.md: "o backend não bloqueia isso ainda, é o frontend que
+  // precisa checar esse campo depois do login/me").
+  if (user?.primeiroAcesso) {
+    return <FirstAccessScreen />
   }
 
   return <Outlet />
