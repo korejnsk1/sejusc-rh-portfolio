@@ -27,10 +27,7 @@ func (h *BuscaHandler) Buscar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	limit := parseIntDefault(r.URL.Query().Get("limit"), 10)
-	if limit <= 0 || limit > 50 {
-		limit = 10
-	}
+	limit, _ := paginationParams(r.URL.Query(), 10, 50)
 
 	items, err := h.repo.Buscar(r.Context(), q, limit)
 	if err != nil {

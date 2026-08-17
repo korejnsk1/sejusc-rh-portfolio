@@ -33,24 +33,12 @@ func resumoEstagiario(e *models.Estagiario) string {
 	return fmt.Sprintf("%s (%s)", e.Nome, curso)
 }
 
-type listEstagiariosResponse struct {
-	Items []*models.Estagiario `json:"items"`
-	Total int64                `json:"total"`
-}
-
 // List segue o mesmo contrato de FuncionarioHandler.List: ?nome=, ?curso=,
 // ?setor_id=, ?status=, ?incluir_desligados=, ?limit=, ?offset=.
 func (h *EstagiarioHandler) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 
-	limit := parseIntDefault(q.Get("limit"), 50)
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	offset := parseIntDefault(q.Get("offset"), 0)
-	if offset < 0 {
-		offset = 0
-	}
+	limit, offset := paginationParams(q, 50, 200)
 	incluirDesligados, _ := strconv.ParseBool(q.Get("incluir_desligados"))
 
 	setorID, err := parseSetorIDParam(q.Get("setor_id"))
@@ -74,7 +62,7 @@ func (h *EstagiarioHandler) List(w http.ResponseWriter, r *http.Request) {
 		response.ServerError(w, r, err, "erro ao listar estagiários")
 		return
 	}
-	response.JSON(w, http.StatusOK, listEstagiariosResponse{Items: items, Total: total})
+	response.Paginated(w, http.StatusOK, items, total)
 }
 
 func (h *EstagiarioHandler) Get(w http.ResponseWriter, r *http.Request) {

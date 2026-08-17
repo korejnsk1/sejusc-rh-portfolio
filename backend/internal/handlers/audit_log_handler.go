@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"time"
 
-	"sejuscrh-v4/backend/internal/models"
 	"sejuscrh-v4/backend/internal/repository"
 	"sejuscrh-v4/backend/pkg/response"
 )
@@ -22,25 +21,13 @@ func NewAuditLogHandler(repo *repository.AuditLogRepository) *AuditLogHandler {
 	return &AuditLogHandler{repo: repo}
 }
 
-type listAuditLogsResponse struct {
-	Items []*models.AuditLog `json:"items"`
-	Total int64              `json:"total"`
-}
-
 // List retorna a trilha de auditoria, mais recente primeiro. Filtros
 // opcionais: ?usuario_id=, ?entidade=, ?entidade_id=, ?acao=,
 // ?de=AAAA-MM-DD, ?ate=AAAA-MM-DD, ?limit= (padrão 50, máx 200), ?offset=.
 func (h *AuditLogHandler) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 
-	limit := parseIntDefault(q.Get("limit"), 50)
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	offset := parseIntDefault(q.Get("offset"), 0)
-	if offset < 0 {
-		offset = 0
-	}
+	limit, offset := paginationParams(q, 50, 200)
 
 	filter := repository.AuditLogFilter{
 		Entidade: q.Get("entidade"),
@@ -90,5 +77,5 @@ func (h *AuditLogHandler) List(w http.ResponseWriter, r *http.Request) {
 		response.ServerError(w, r, err, "erro ao listar auditoria")
 		return
 	}
-	response.JSON(w, http.StatusOK, listAuditLogsResponse{Items: items, Total: total})
+	response.Paginated(w, http.StatusOK, items, total)
 }

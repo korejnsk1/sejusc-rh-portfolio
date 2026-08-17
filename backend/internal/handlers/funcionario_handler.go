@@ -37,11 +37,6 @@ func resumoFuncionario(f *models.Funcionario) string {
 	return fmt.Sprintf("%s (%s)", f.Nome, cargo)
 }
 
-type listFuncionariosResponse struct {
-	Items []*models.Funcionario `json:"items"`
-	Total int64                 `json:"total"`
-}
-
 // List retorna uma página de funcionários, com filtros e contagem total
 // para o frontend montar paginação de verdade:
 //
@@ -51,14 +46,7 @@ type listFuncionariosResponse struct {
 func (h *FuncionarioHandler) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 
-	limit := parseIntDefault(q.Get("limit"), 50)
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	offset := parseIntDefault(q.Get("offset"), 0)
-	if offset < 0 {
-		offset = 0
-	}
+	limit, offset := paginationParams(q, 50, 200)
 	incluirDesligados, _ := strconv.ParseBool(q.Get("incluir_desligados"))
 
 	setorID, err := parseSetorIDParam(q.Get("setor_id"))
@@ -83,7 +71,7 @@ func (h *FuncionarioHandler) List(w http.ResponseWriter, r *http.Request) {
 		response.ServerError(w, r, err, "erro ao listar funcionários")
 		return
 	}
-	response.JSON(w, http.StatusOK, listFuncionariosResponse{Items: items, Total: total})
+	response.Paginated(w, http.StatusOK, items, total)
 }
 
 func (h *FuncionarioHandler) Get(w http.ResponseWriter, r *http.Request) {

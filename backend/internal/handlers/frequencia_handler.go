@@ -333,11 +333,7 @@ func sanitizeNome(s string) string {
 // ListZip lista os lotes já gerados — qualquer papel autenticado.
 func (h *FrequenciaHandler) ListZip(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	limit := parseIntDefault(q.Get("limit"), 50)
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	offset := parseIntDefault(q.Get("offset"), 0)
+	limit, offset := paginationParams(q, 50, 200)
 
 	items, total, err := h.arquivosZip.List(r.Context(), repository.ArquivoZipFilter{
 		Mes: q.Get("mes"), Ano: q.Get("ano"), Setor: q.Get("secretaria_lotacao"),
@@ -347,7 +343,7 @@ func (h *FrequenciaHandler) ListZip(w http.ResponseWriter, r *http.Request) {
 		response.ServerError(w, r, err, "erro ao listar lotes")
 		return
 	}
-	response.JSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
+	response.Paginated(w, http.StatusOK, items, total)
 }
 
 // DownloadZip serve um lote já gerado pelo id — qualquer papel autenticado.
