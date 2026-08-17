@@ -37,13 +37,17 @@ const CURRENT_YEAR = new Date().getFullYear()
 const YEAR_OPTIONS = [CURRENT_YEAR - 1, CURRENT_YEAR, CURRENT_YEAR + 1]
 const ZIP_LIMIT = 5
 
-// min-h-0 + overflow-y-auto + overscroll-contain: mesma receita usada em
-// MainLayout.jsx (bug original da página) e Setores.jsx (mesmo bug, de
-// dentro pra fora) — sem isso, uma tabela com muitas linhas (setores ou
-// servidores sem paginação) empurra a página inteira em vez de rolar
-// dentro de si mesma, e o scroll que chega no fim da tabela "encadeia"
-// pro resto da página.
-const TABLE_SCROLL_AREA = ""
+// Mesmo tamanho de página usado em Funcionarios.jsx/Estagiarios.jsx. Aqui é
+// paginação client-side (os dados já vêm inteiros do /funcionarios, porque
+// a contagem por setor precisa da lista completa) — mas o motivo é o mesmo:
+// sem paginar, a tabela (centenas de linhas sem paginação) fica solta
+// dentro do <main>, que é a única área com scroll do app (MainLayout.jsx).
+// Isso deixa a página gigante e sujeita a um bug de scroll do Chromium em
+// páginas muito longas (documentado em MainLayout.jsx), causando uma
+// segunda barra de rolagem "fantasma" e saltos visuais quando o conteúdo
+// acima da tabela muda de altura (ex.: recarregar a lista de lotes ao
+// gerar frequência).
+const PAGE_LIMIT = 24
 
 export function Frequencia() {
   const { user } = useAuth()
@@ -57,6 +61,8 @@ export function Frequencia() {
   const [search, setSearch] = useState("")
   const [selectedSectors, setSelectedSectors] = useState(new Set())
   const [selectedEmployees, setSelectedEmployees] = useState(new Set())
+  const [sectorOffset, setSectorOffset] = useState(0)
+  const [employeeOffset, setEmployeeOffset] = useState(0)
   const [generating, setGenerating] = useState(false)
   const [downloadingId, setDownloadingId] = useState(null)
 
@@ -102,6 +108,33 @@ export function Frequencia() {
     return funcionarios.filter((f) => f.nome.toLowerCase().includes(term))
   }, [funcionarios, search])
 
+  // Reseta a página ao mudar a busca — senão dá pra ficar numa página que
+  // não existe mais pro resultado filtrado (lista vazia na tela).
+  useEffect(() => {
+    setSectorOffset(0)
+  }, [sectorSearch])
+
+  useEffect(() => {
+    setEmployeeOffset(0)
+  }, [search])
+
+  const sectorPage = Math.floor(sectorOffset / PAGE_LIMIT) + 1
+  const sectorTotalPages = Math.max(1, Math.ceil(filteredLotacoes.length / PAGE_LIMIT))
+  const pagedLotacoes = useMemo(
+    () => filteredLotacoes.slice(sectorOffset, sectorOffset + PAGE_LIMIT),
+    [filteredLotacoes, sectorOffset],
+  )
+
+  const employeePage = Math.floor(employeeOffset / PAGE_LIMIT) + 1
+  const employeeTotalPages = Math.max(1, Math.ceil(filteredFuncionarios.length / PAGE_LIMIT))
+  const pagedFuncionarios = useMemo(
+    () => filteredFuncionarios.slice(employeeOffset, employeeOffset + PAGE_LIMIT),
+    [filteredFuncionarios, employeeOffset],
+  )
+
+  // "Selecionar todos" continua valendo pra todo o conjunto filtrado (todas
+  // as páginas), não só pra página visível — é o que faz sentido pra gerar
+  // frequência em lote.
   const allSectorsSelected = filteredLotacoes.length > 0 && selectedSectors.size === filteredLotacoes.length
   const allEmployeesSelected = filteredFuncionarios.length > 0 && selectedEmployees.size === filteredFuncionarios.length
 
@@ -357,14 +390,14 @@ export function Frequencia() {
                 {filteredLotacoes.length === 0 ? (
                   <p className={PLACEHOLDER_TEXT}>Nenhum setor encontrado.</p>
                 ) : (
-                  <div className="overflow-hidden rounded-xl border border-[var(--color-border-light)]">
-                    <div className="grid grid-cols-[40px_1fr_140px] items-center gap-3 bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-text-muted)] uppercase">
-                      <Checkbox checked={allSectorsSelected} onChange={toggleAllSectors} ariaLabel="Selecionar todos os setores" />
-                      <span>Lotação</span>
-                      <span>Funcionários ativos</span>
-                    </div>
-                    <div className={TABLE_SCROLL_AREA}>
-                      {filteredLotacoes.map(({ setorId, nome, count }) => (
+                  <>
+                    <div className="overflow-hidden rounded-xl border border-[var(--color-border-light)]">
+                      <div className="grid grid-cols-[40px_1fr_140px] items-center gap-3 bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-text-muted)] uppercase">
+                        <Checkbox checked={allSectorsSelected} onChange={toggleAllSectors} ariaLabel="Selecionar todos os setores" />
+                        <span>Lotação</span>
+                        <span>Funcionários ativos</span>
+                      </div>
+                      {pagedLotacoes.map(({ setorId, nome, count }) => (
                         <div
                           key={setorId}
                           className="grid grid-cols-[40px_1fr_140px] items-center gap-3 border-t border-[var(--color-border-light)] px-4 py-3 hover:bg-[var(--color-surface-alt)]"
@@ -379,7 +412,21 @@ export function Frequencia() {
                         </div>
                       ))}
                     </div>
-                  </div>
+
+                    {sectorTotalPages > 1 && (
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <span className="text-xs text-[var(--color-text-muted)]">
+                          {filteredLotacoes.length} setor{filteredLotacoes.length === 1 ? "" : "es"} · página {sectorPage} de{" "}
+                          {sectorTotalPages}
+                        </span>
+                        <Pagination
+                          page={sectorPage}
+                          totalPages={sectorTotalPages}
+                          onChange={(next) => setSectorOffset((next - 1) * PAGE_LIMIT)}
+                        />
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )
@@ -399,20 +446,20 @@ export function Frequencia() {
               {filteredFuncionarios.length === 0 ? (
                 <p className={PLACEHOLDER_TEXT}>Nenhum servidor ativo encontrado.</p>
               ) : (
-                <div className="overflow-hidden rounded-xl border border-[var(--color-border-light)]">
-                  <div className="grid grid-cols-[40px_1.4fr_1fr_1fr_100px] items-center gap-3 bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-text-muted)] uppercase">
-                    <Checkbox
-                      checked={allEmployeesSelected}
-                      onChange={toggleAllEmployees}
-                      ariaLabel="Selecionar todos os servidores"
-                    />
-                    <span>Nome</span>
-                    <span>Cargo</span>
-                    <span>Lotação</span>
-                    <span></span>
-                  </div>
-                  <div className={TABLE_SCROLL_AREA}>
-                    {filteredFuncionarios.map((funcionario) => (
+                <>
+                  <div className="overflow-hidden rounded-xl border border-[var(--color-border-light)]">
+                    <div className="grid grid-cols-[40px_1.4fr_1fr_1fr_100px] items-center gap-3 bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-text-muted)] uppercase">
+                      <Checkbox
+                        checked={allEmployeesSelected}
+                        onChange={toggleAllEmployees}
+                        ariaLabel="Selecionar todos os servidores"
+                      />
+                      <span>Nome</span>
+                      <span>Cargo</span>
+                      <span>Lotação</span>
+                      <span></span>
+                    </div>
+                    {pagedFuncionarios.map((funcionario) => (
                       <div
                         key={funcionario.id}
                         className="grid grid-cols-[40px_1.4fr_1fr_1fr_100px] items-center gap-3 border-t border-[var(--color-border-light)] px-4 py-3 hover:bg-[var(--color-surface-alt)]"
@@ -437,7 +484,21 @@ export function Frequencia() {
                       </div>
                     ))}
                   </div>
-                </div>
+
+                  {employeeTotalPages > 1 && (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-xs text-[var(--color-text-muted)]">
+                        {filteredFuncionarios.length} servidor{filteredFuncionarios.length === 1 ? "" : "es"} · página{" "}
+                        {employeePage} de {employeeTotalPages}
+                      </span>
+                      <Pagination
+                        page={employeePage}
+                        totalPages={employeeTotalPages}
+                        onChange={(next) => setEmployeeOffset((next - 1) * PAGE_LIMIT)}
+                      />
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}
