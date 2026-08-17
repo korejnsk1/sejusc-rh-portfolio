@@ -47,8 +47,25 @@ export function MainLayout() {
             página inteira e criando uma barra de rolagem "fantasma" no body,
             além da de dentro do <main>. Só ficava escondido em páginas
             curtas; Frequência (com tabela + várias seções empilhadas) expôs
-            o bug. */}
-        <main key={pathname} className="animate-fade-in min-h-0 flex-1 overflow-y-auto p-6">
+            o bug.
+
+            overscroll-contain evita um bug relacionado, só visível em
+            páginas BEM longas (ex.: Frequência com a lista de servidores
+            sem paginação, centenas de linhas): sem isso, quando o scroll
+            do mouse chega no fim do <main>, o navegador ENCADEIA o scroll
+            restante pro documento (<html>), que — por algum motivo ainda
+            não totalmente claro (possível particularidade do Chromium com
+            overflow-y-auto aninhado) — reporta um scrollHeight residual
+            gigante. Isso arrasta a shell inteira do app (com h-svh +
+            overflow-hidden) pra cima e pra fora da tela, expondo a área
+            em branco abaixo — sensação de "scroll infinito" com um flash
+            branco onde devia estar o fundo azul/escuro do app. contain
+            trava o scroll dentro do <main> assim que ele chega no limite,
+            sem nunca repassar pro documento. */}
+        <main
+          key={pathname}
+          className="animate-fade-in min-h-0 flex-1 overflow-y-auto overscroll-contain p-6"
+        >
           <Outlet />
         </main>
         <Footer />

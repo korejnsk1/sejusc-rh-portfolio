@@ -337,6 +337,23 @@ estava nele continua normalmente.
 | `POST /api/setores` — `{"nome": "..."}` | admin/rh | cria → `{"id": N}`. `409` se o nome já existir |
 | `PUT /api/setores/{id}` — `{"nome": "...", "ativo": true\|false}` | admin/rh | substituição completa (nome + ativo) |
 
+## Configurações
+
+Linha única (`id` sempre `1`) de configurações globais do sistema — hoje só
+a URL do painel Power BI embutido no Dashboard (antes hard-coded no
+frontend). Leitura livre — todo mundo que abre o Dashboard precisa ler
+`painel_bi_url` —, escrita só admin.
+
+```json
+// Configuração
+{ "id": 1, "painel_bi_url": "https://app.powerbi.com/view?r=...", "updated_por": 1, "updated_at": "..." }
+```
+
+| Rota | Papel mínimo | Descrição |
+|---|---|---|
+| `GET /api/configuracoes` | qualquer autenticado | lê a configuração atual |
+| `PUT /api/configuracoes/painel-bi` — `{"painel_bi_url": "https://..."}` | admin | `400` se a URL não for `http(s)` válida |
+
 ## Feriados
 
 Usados pelo calendário e, por baixo dos panos, pelo cálculo de dias úteis

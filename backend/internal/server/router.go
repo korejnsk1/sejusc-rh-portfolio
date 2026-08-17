@@ -31,6 +31,7 @@ type Dependencies struct {
 	Dashboard      *handlers.DashboardHandler
 	Documento      *handlers.DocumentoHandler
 	Busca          *handlers.BuscaHandler
+	Configuracao   *handlers.ConfiguracaoHandler
 }
 
 func NewRouter(d Dependencies) http.Handler {
@@ -76,6 +77,18 @@ func NewRouter(d Dependencies) http.Handler {
 			// Busca unificada (CommandPalette.jsx): leitura livre, nenhum
 			// campo sensível (ver models.ResultadoBusca).
 			r.Get("/busca", d.Busca.Buscar)
+
+			// Configurações globais (hoje só a URL do painel Power BI):
+			// leitura livre — todo mundo que abre o Dashboard precisa ler
+			// isso —, escrita só admin (mesma tela /administracao/configuracoes
+			// já restrita a admin no frontend).
+			r.Route("/configuracoes", func(r chi.Router) {
+				r.Get("/", d.Configuracao.Get)
+				r.Group(func(r chi.Router) {
+					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin)))
+					r.Put("/painel-bi", d.Configuracao.UpdatePainelBI)
+				})
+			})
 
 			r.Route("/funcionarios", func(r chi.Router) {
 				// Leitura: qualquer papel autenticado, inclusive

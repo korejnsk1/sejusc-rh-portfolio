@@ -78,6 +78,17 @@
   --stat-icon-bg: rgba(255, 255, 255, 0.08);
 }
 
+/* <html> precisa da mesma cor de fundo do <body>, não só de herdar via
+   propagação do canvas: em overscroll/bounce (touchpad no Windows/Mac,
+   scroll rápido demais) o navegador pode pintar a área além do fim do
+   documento com o fundo do próprio <html>, que por padrão é transparente
+   (branco). Sem isso, ficava um flash branco entre a área azul/escura do
+   app e o fim do scroll — mais visível em páginas longas como a de
+   Frequência (tabela de servidores sem paginação, lista comprida). */
+html {
+  background-color: var(--color-bg);
+}
+
 body {
   font-family: var(--font-sans);
   background-color: var(--color-bg);

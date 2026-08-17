@@ -251,7 +251,7 @@ export function EmployeeRecordModal({ funcionario, onClose, onChanged }) {
                 />
               )}
 
-              {tab === "documentos" && <DocumentsSection ownerId={funcionario.id} ownerType="funcionario" canWrite={canWrite} />}
+              {tab === "documentos" && <DocumentsSection ownerId={current.id} ownerType="funcionario" canWrite={canWrite} />}
             </>
           )}
           </div>
