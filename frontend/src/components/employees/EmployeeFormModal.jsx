@@ -2,10 +2,17 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Modal } from "../ui/Modal"
 import { Button } from "../ui/Button"
+import { Tabs } from "../ui/Tabs"
+import { DocumentsSection } from "../documents/DocumentsSection"
 import { funcionariosApi } from "../../lib/funcionariosApi"
 import { setoresApi } from "../../lib/setoresApi"
 import { maskCPF, maskPhone, onlyDigits } from "../../lib/masks"
-import { FIELD_LABEL, FIELD_WRAP, FIELD_INPUT } from "../../styles/uiClasses"
+import { FIELD_LABEL, FIELD_WRAP, FIELD_INPUT, PLACEHOLDER_TEXT } from "../../styles/uiClasses"
+
+const TABS = [
+  { value: "informacoes", label: "Informações" },
+  { value: "documentos", label: "Documentos" },
+]
 
 const STATUS_OPTIONS = [
   { value: "ativo", label: "Ativo" },
@@ -86,12 +93,22 @@ export function EmployeeFormModal({ open, onClose, funcionario, onSuccess }) {
   const [form, setForm] = useState(initialState)
   const [loading, setLoading] = useState(false)
   const [setores, setSetores] = useState([])
+  const [tab, setTab] = useState("informacoes")
+  // Preenchido quando um cadastro NOVO é salvo com sucesso: sem isso, a aba
+  // Documentos ficaria bloqueada até fechar e reabrir a ficha em modo
+  // edição, já que documentos exigem um funcionario_id que só existe depois
+  // do INSERT. Com isso, o modal continua aberto após "Cadastrar" e deixa
+  // anexar os documentos na hora, sem precisar reabrir.
+  const [createdId, setCreatedId] = useState(null)
 
   const isEdit = Boolean(funcionario)
+  const ownerId = funcionario?.id ?? createdId
 
   useEffect(() => {
     if (!open) return
     setForm(funcionario ? toFormState(funcionario) : initialState)
+    setTab("informacoes")
+    setCreatedId(null)
   }, [open, funcionario])
 
   useEffect(() => {
@@ -117,6 +134,13 @@ export function EmployeeFormModal({ open, onClose, funcionario, onSuccess }) {
   async function handleSubmit(event) {
     event.preventDefault()
 
+    // Segunda submissão do mesmo cadastro (depois que "Cadastrar" já virou
+    // "Concluir") — o funcionário já existe, só fecha o modal.
+    if (createdId) {
+      handleClose()
+      return
+    }
+
     if (!form.nome.trim()) {
       toast.error("Informe o nome completo.")
       return
@@ -132,12 +156,15 @@ export function EmployeeFormModal({ open, onClose, funcionario, onSuccess }) {
       if (isEdit) {
         await funcionariosApi.update(funcionario.id, payload)
         toast.success(`${form.nome.trim()} atualizado(a) com sucesso.`)
+        onSuccess?.()
+        handleClose()
       } else {
-        await funcionariosApi.create(payload)
-        toast.success(`${form.nome.trim()} cadastrado(a) com sucesso.`)
+        const data = await funcionariosApi.create(payload)
+        toast.success(`${form.nome.trim()} cadastrado(a) com sucesso. Anexe os documentos abaixo, se quiser.`)
+        onSuccess?.()
+        setCreatedId(data?.id ?? null)
+        setTab("documentos")
       }
-      onSuccess?.()
-      handleClose()
     } catch (error) {
       toast.error(error.message || "Não foi possível salvar o funcionário.")
     } finally {
@@ -146,8 +173,16 @@ export function EmployeeFormModal({ open, onClose, funcionario, onSuccess }) {
   }
 
   return (
-    <Modal open={open} onClose={handleClose} title={isEdit ? "Atualizar funcionário" : "Novo funcionário"} size="xl">
+    <Modal
+      open={open}
+      onClose={handleClose}
+      title={isEdit ? "Atualizar funcionário" : createdId ? "Funcionário cadastrado" : "Novo funcionário"}
+      size="xl"
+    >
       <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
+        <Tabs tabs={TABS} active={tab} onChange={setTab} />
+
+        <div className={tab === "informacoes" ? "flex flex-col gap-5" : "hidden"}>
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-1 text-xs font-bold tracking-wide text-[var(--color-text-muted)] uppercase">
             Identificação
@@ -283,7 +318,7 @@ export function EmployeeFormModal({ open, onClose, funcionario, onSuccess }) {
 
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-1 text-xs font-bold tracking-wide text-[var(--color-text-muted)] uppercase">
-            Documentos
+            Documentos de identificação
           </legend>
           <div className="grid grid-cols-3 gap-3">
             <label className={FIELD_LABEL}>
@@ -404,13 +439,27 @@ export function EmployeeFormModal({ open, onClose, funcionario, onSuccess }) {
             </div>
           </label>
         </fieldset>
+        </div>
+
+        <div className={tab === "documentos" ? "" : "hidden"}>
+          {ownerId ? (
+            <DocumentsSection ownerId={ownerId} ownerType="funcionario" canWrite={true} />
+          ) : (
+            <p className={PLACEHOLDER_TEXT}>
+              Salve o cadastro na aba "Informações" primeiro — os documentos só podem ser anexados depois que o
+              funcionário existir.
+            </p>
+          )}
+        </div>
 
         <div className="mt-1 flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={handleClose} disabled={loading}>
-            Cancelar
-          </Button>
+          {!createdId && (
+            <Button type="button" variant="ghost" onClick={handleClose} disabled={loading}>
+              Cancelar
+            </Button>
+          )}
           <Button type="submit" variant="primary" disabled={loading}>
-            {loading ? "Salvando..." : isEdit ? "Salvar alterações" : "Cadastrar"}
+            {loading ? "Salvando..." : createdId ? "Concluir" : isEdit ? "Salvar alterações" : "Cadastrar"}
           </Button>
         </div>
       </form>

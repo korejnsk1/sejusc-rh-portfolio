@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
-import { useNavigate } from "react-router-dom"
 import { CakeIcon, CalendarClock, Loader2, Plus, Umbrella, UserCheck, Users } from "lucide-react"
 import { Card } from "../components/ui/Card"
 import { StatCard } from "../components/ui/StatCard"
 import { Button } from "../components/ui/Button"
 import { Pagination } from "../components/ui/Pagination"
+import { EmployeeFormModal } from "../components/employees/EmployeeFormModal"
 import { useAuth } from "../context/AuthContext"
 import { dashboardApi } from "../lib/dashboardApi"
 import { configuracoesApi } from "../lib/configuracoesApi"
@@ -17,31 +17,33 @@ const ANIVERSARIANTES_PER_PAGE = 5
 export function Dashboard() {
   const { user } = useAuth()
   const canWrite = user?.role === "admin" || user?.role === "rh"
-  const navigate = useNavigate()
 
   const [metricas, setMetricas] = useState(null)
   const [loading, setLoading] = useState(true)
   const [aniversariantesPage, setAniversariantesPage] = useState(1)
   const [painelBiUrl, setPainelBiUrl] = useState(null)
+  const [addModalOpen, setAddModalOpen] = useState(false)
   const showAniversariantes = getShowAniversariantes()
+
+  const fetchMetricas = useCallback(() => {
+    setLoading(true)
+    return dashboardApi
+      .metricas()
+      .then((data) => {
+        setMetricas(data)
+        setAniversariantesPage(1)
+      })
+      .catch((error) => {
+        toast.error(error.message || "Não foi possível carregar as métricas do painel.")
+      })
+      .finally(() => {
+        setLoading(false)
+      })
+  }, [])
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
-    dashboardApi
-      .metricas()
-      .then((data) => {
-        if (!cancelled) {
-          setMetricas(data)
-          setAniversariantesPage(1)
-        }
-      })
-      .catch((error) => {
-        if (!cancelled) toast.error(error.message || "Não foi possível carregar as métricas do painel.")
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
+    fetchMetricas()
 
     // A URL do painel BI é uma configuração global (ver Configuracoes.jsx)
     // — falha silenciosa aqui não deve travar o resto do Dashboard, só o
@@ -56,6 +58,7 @@ export function Dashboard() {
     return () => {
       cancelled = true
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const aniversariantes = useMemo(() => metricas?.aniversariantes_do_mes ?? [], [metricas])
@@ -75,7 +78,7 @@ export function Dashboard() {
           </p>
         </div>
         {canWrite && (
-          <Button variant="primary" icon={Plus} onClick={() => navigate("/funcionarios")}>
+          <Button variant="primary" icon={Plus} onClick={() => setAddModalOpen(true)}>
             Novo Funcionário
           </Button>
         )}
@@ -165,6 +168,13 @@ export function Dashboard() {
           </Card>
         </>
       )}
+
+      <EmployeeFormModal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        funcionario={null}
+        onSuccess={fetchMetricas}
+      />
     </div>
   )
 }
