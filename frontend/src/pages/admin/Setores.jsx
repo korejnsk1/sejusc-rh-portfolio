@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
-import { Loader2, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react"
+import { Loader2, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react"
 import { Card } from "../../components/ui/Card"
 import { Button } from "../../components/ui/Button"
 import { Modal } from "../../components/ui/Modal"
@@ -104,6 +104,7 @@ export function Setores() {
 
   const [newSector, setNewSector] = useState("")
   const [creating, setCreating] = useState(false)
+  const [search, setSearch] = useState("")
   const [activeSetorId, setActiveSetorId] = useState(null)
   const [editingSetor, setEditingSetor] = useState(null)
   const [togglingId, setTogglingId] = useState(null)
@@ -164,6 +165,12 @@ export function Setores() {
   )
 
   const activeSetor = setores.find((s) => s.id === activeSetorId)
+
+  const filteredSetores = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    if (!term) return setores
+    return setores.filter((setor) => setor.nome.toLowerCase().includes(term))
+  }, [setores, search])
 
   async function handleAddSector(event) {
     event.preventDefault()
@@ -234,67 +241,95 @@ export function Setores() {
         <p className={PLACEHOLDER_TEXT}>Nenhum setor cadastrado ainda.</p>
       ) : (
         <div className="flex flex-col gap-5 sm:flex-row">
-          <div className="flex flex-shrink-0 flex-col gap-1 sm:w-72">
-            {setores.map((setor) => {
-              const isActive = setor.id === activeSetorId
-              const toggling = togglingId === setor.id
+          <div className="flex flex-shrink-0 flex-col gap-2 sm:w-72">
+            <div className={FIELD_WRAP}>
+              <Search size={16} className="flex-shrink-0 text-[var(--color-text-muted)]" />
+              <input
+                type="text"
+                placeholder="Buscar setor..."
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                className={FIELD_INPUT}
+              />
+            </div>
 
-              return (
-                <div
-                  key={setor.id}
-                  className={`flex items-center gap-1 rounded-xl transition-colors ${
-                    isActive ? "bg-sky-800/10 dark:bg-sky-400/10" : "hover:bg-[var(--color-surface-alt)]"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setActiveSetorId(setor.id)}
-                    className="flex min-w-0 flex-1 items-center gap-2 border-0 bg-transparent py-2.5 pl-3 text-left"
-                  >
-                    <span
-                      className={`min-w-0 flex-1 truncate text-sm font-semibold ${
-                        isActive ? "text-sky-800 dark:text-sky-400" : "text-[var(--color-text-h)]"
-                      } ${setor.ativo ? "" : "opacity-60"}`}
+            {/* min-h-0 é essencial aqui pelo mesmo motivo do <main> em
+                MainLayout.jsx: sem ele, um flex item com overflow-y-auto não
+                rola internamente — ele cresce pra caber a lista inteira e
+                empurra a página. Altura em min(420px, 45vh) em vez de fixa:
+                este card não participa de um layout de viewport cheio, então
+                precisa de um teto explícito pra decidir quando rolar, mas um
+                valor 100% fixo estoura em janelas mais baixas — o vh garante
+                que sobre espaço pro resto do card (busca, cabeçalho, form)
+                sem a página inteira precisar rolar. */}
+            <div className="flex h-[min(420px,45vh)] min-h-0 flex-col gap-1 overflow-y-auto pr-1">
+              {filteredSetores.length === 0 ? (
+                <p className={PLACEHOLDER_TEXT}>Nenhum setor encontrado.</p>
+              ) : (
+                filteredSetores.map((setor) => {
+                  const isActive = setor.id === activeSetorId
+                  const toggling = togglingId === setor.id
+
+                  return (
+                    <div
+                      key={setor.id}
+                      className={`flex items-center gap-1 rounded-xl transition-colors ${
+                        isActive ? "bg-sky-800/10 dark:bg-sky-400/10" : "hover:bg-[var(--color-surface-alt)]"
+                      }`}
                     >
-                      {setor.nome}
-                    </span>
-                    {!setor.ativo && <span className={`${STATUS_BADGE} ${STATUS_BADGE_WARNING} flex-shrink-0`}>Inativo</span>}
-                    <span className="flex-shrink-0 text-xs font-semibold text-[var(--color-text-muted)]">
-                      {countBySetor.get(setor.id) ?? 0}
-                    </span>
-                  </button>
-                  {canWrite && (
-                    <div className="flex flex-shrink-0 items-center gap-0.5 pr-1.5">
                       <button
                         type="button"
-                        onClick={() => setEditingSetor(setor)}
-                        className="flex items-center rounded-lg border-0 bg-transparent p-1.5 text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text-h)]"
-                        aria-label={`Editar ${setor.nome}`}
-                        title="Editar"
+                        onClick={() => setActiveSetorId(setor.id)}
+                        className="flex min-w-0 flex-1 items-center gap-2 border-0 bg-transparent py-2.5 pl-3 text-left"
                       >
-                        <Pencil size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(event) => handleToggleAtivo(setor, event)}
-                        disabled={toggling}
-                        className="flex items-center rounded-lg border-0 bg-transparent p-1.5 text-[var(--color-text-muted)] transition-colors hover:text-rose-500"
-                        aria-label={setor.ativo ? `Desativar ${setor.nome}` : `Reativar ${setor.nome}`}
-                        title={setor.ativo ? "Desativar (apagar)" : "Reativar"}
-                      >
-                        {toggling ? (
-                          <Loader2 size={14} className="animate-spin" />
-                        ) : setor.ativo ? (
-                          <Trash2 size={14} />
-                        ) : (
-                          <RotateCcw size={14} />
+                        <span
+                          className={`min-w-0 flex-1 truncate text-sm font-semibold ${
+                            isActive ? "text-sky-800 dark:text-sky-400" : "text-[var(--color-text-h)]"
+                          } ${setor.ativo ? "" : "opacity-60"}`}
+                        >
+                          {setor.nome}
+                        </span>
+                        {!setor.ativo && (
+                          <span className={`${STATUS_BADGE} ${STATUS_BADGE_WARNING} flex-shrink-0`}>Inativo</span>
                         )}
+                        <span className="flex-shrink-0 text-xs font-semibold text-[var(--color-text-muted)]">
+                          {countBySetor.get(setor.id) ?? 0}
+                        </span>
                       </button>
+                      {canWrite && (
+                        <div className="flex flex-shrink-0 items-center gap-0.5 pr-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingSetor(setor)}
+                            className="flex items-center rounded-lg border-0 bg-transparent p-1.5 text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text-h)]"
+                            aria-label={`Editar ${setor.nome}`}
+                            title="Editar"
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(event) => handleToggleAtivo(setor, event)}
+                            disabled={toggling}
+                            className="flex items-center rounded-lg border-0 bg-transparent p-1.5 text-[var(--color-text-muted)] transition-colors hover:text-rose-500"
+                            aria-label={setor.ativo ? `Desativar ${setor.nome}` : `Reativar ${setor.nome}`}
+                            title={setor.ativo ? "Desativar (apagar)" : "Reativar"}
+                          >
+                            {toggling ? (
+                              <Loader2 size={14} className="animate-spin" />
+                            ) : setor.ativo ? (
+                              <Trash2 size={14} />
+                            ) : (
+                              <RotateCcw size={14} />
+                            )}
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              )
-            })}
+                  )
+                })
+              )}
+            </div>
           </div>
 
           <div className="min-w-0 flex-1 border-t border-[var(--color-border-light)] pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5">
@@ -310,29 +345,31 @@ export function Setores() {
               </span>
             </div>
 
-            {pessoasNoSetorAtivo.length === 0 ? (
-              <p className={PLACEHOLDER_TEXT}>Nenhum funcionário ou estagiário ativo neste setor ainda.</p>
-            ) : (
-              <div className="flex flex-col gap-1">
-                {pessoasNoSetorAtivo.map((pessoa) => (
-                  <div
-                    key={`${pessoa.tipo}-${pessoa.id}`}
-                    className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-[var(--color-surface-alt)]"
-                  >
-                    <span className={`h-9 w-9 text-[13px] ${AVATAR_CHIP}`}>{initials(pessoa.nome)}</span>
-                    <div className="flex min-w-0 flex-1 flex-col leading-tight">
-                      <span className="text-sm font-semibold text-[var(--color-text-h)]">{pessoa.nome}</span>
-                      <span className="truncate text-xs text-[var(--color-text-muted)]">
-                        {pessoa.tipo === "estagiario" ? pessoa.curso || "Sem curso" : pessoa.cargo || "Sem cargo"}
-                      </span>
+            <div className="h-[min(420px,45vh)] min-h-0 overflow-y-auto pr-1">
+              {pessoasNoSetorAtivo.length === 0 ? (
+                <p className={PLACEHOLDER_TEXT}>Nenhum funcionário ou estagiário ativo neste setor ainda.</p>
+              ) : (
+                <div className="flex flex-col gap-1">
+                  {pessoasNoSetorAtivo.map((pessoa) => (
+                    <div
+                      key={`${pessoa.tipo}-${pessoa.id}`}
+                      className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-[var(--color-surface-alt)]"
+                    >
+                      <span className={`h-9 w-9 text-[13px] ${AVATAR_CHIP}`}>{initials(pessoa.nome)}</span>
+                      <div className="flex min-w-0 flex-1 flex-col leading-tight">
+                        <span className="text-sm font-semibold text-[var(--color-text-h)]">{pessoa.nome}</span>
+                        <span className="truncate text-xs text-[var(--color-text-muted)]">
+                          {pessoa.tipo === "estagiario" ? pessoa.curso || "Sem curso" : pessoa.cargo || "Sem cargo"}
+                        </span>
+                      </div>
+                      {pessoa.tipo === "estagiario" && (
+                        <span className={`${STATUS_BADGE} ${STATUS_BADGE_INFO} flex-shrink-0`}>Estagiário</span>
+                      )}
                     </div>
-                    {pessoa.tipo === "estagiario" && (
-                      <span className={`${STATUS_BADGE} ${STATUS_BADGE_INFO} flex-shrink-0`}>Estagiário</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
