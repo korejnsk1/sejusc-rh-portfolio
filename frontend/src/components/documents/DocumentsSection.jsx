@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Loader2 } from "lucide-react"
+import { Download, Loader2 } from "lucide-react"
 import { documentosApi } from "../../lib/documentosApi"
+import { DocumentPreviewModal } from "./DocumentPreviewModal"
 
 // Checklist fixo de documentos pessoais pedidos no cadastro — mesma lista
 // pra funcionário e estagiário. `tipo_documento` é texto livre no backend
@@ -26,6 +27,9 @@ const VER_BTN =
 const ANEXAR_BTN =
   "inline-flex flex-shrink-0 items-center justify-center gap-1.5 rounded-full border-2 border-sky-800 px-4 py-1.5 text-[11px] font-black tracking-wide text-sky-800 uppercase transition-all duration-150 hover:bg-sky-800 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-sky-800 dark:border-sky-400 dark:text-sky-400 dark:hover:bg-sky-400 dark:hover:text-slate-900 dark:disabled:hover:text-sky-400"
 
+const DOWNLOAD_BTN =
+  "flex h-[30px] w-[30px] flex-shrink-0 items-center justify-center rounded-full border border-[var(--color-border)] text-[var(--color-text-muted)] transition-all duration-150 hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-h)] active:scale-90 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+
 // Anexos de funcionário/estagiário — mesma UI pras duas fichas, só troca o
 // "dono" (funcionario_id x estagiario_id, nunca os dois juntos, ver
 // CHECK chk_documentos_dono no schema).
@@ -33,6 +37,8 @@ export function DocumentsSection({ ownerId, ownerType, canWrite }) {
   const [documents, setDocuments] = useState([])
   const [loading, setLoading] = useState(true)
   const [uploadingType, setUploadingType] = useState(null)
+  const [downloadingId, setDownloadingId] = useState(null)
+  const [previewDoc, setPreviewDoc] = useState(null)
   const fileInputRef = useRef(null)
   const pendingTypeRef = useRef(null)
 
@@ -90,10 +96,13 @@ export function DocumentsSection({ ownerId, ownerType, canWrite }) {
   }
 
   async function handleDownload(doc) {
+    setDownloadingId(doc.id)
     try {
       await documentosApi.download(doc.id, doc.nome_original)
     } catch (error) {
       toast.error(error.message || "Não foi possível baixar o documento.")
+    } finally {
+      setDownloadingId(null)
     }
   }
 
@@ -126,8 +135,22 @@ export function DocumentsSection({ ownerId, ownerType, canWrite }) {
                 {doc ? doc.nome_original : "Nenhum arquivo anexado"}
               </span>
               <div className="flex flex-shrink-0 items-center gap-2">
-                <button type="button" className={VER_BTN} disabled={!doc} onClick={() => doc && handleDownload(doc)}>
+                <button type="button" className={VER_BTN} disabled={!doc} onClick={() => doc && setPreviewDoc(doc)}>
                   Ver
+                </button>
+                <button
+                  type="button"
+                  className={DOWNLOAD_BTN}
+                  disabled={!doc || downloadingId === doc?.id}
+                  onClick={() => doc && handleDownload(doc)}
+                  aria-label={`Baixar ${tipo}`}
+                  title="Baixar"
+                >
+                  {downloadingId === doc?.id ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Download size={14} />
+                  )}
                 </button>
                 {canWrite && (
                   <button
@@ -145,6 +168,8 @@ export function DocumentsSection({ ownerId, ownerType, canWrite }) {
           )
         })}
       </div>
+
+      <DocumentPreviewModal doc={previewDoc} onClose={() => setPreviewDoc(null)} />
     </>
   )
 }

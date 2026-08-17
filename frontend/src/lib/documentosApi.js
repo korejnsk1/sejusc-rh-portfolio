@@ -23,6 +23,13 @@ export const documentosApi = {
     saveBlob(blob, filename || serverFilename)
   },
 
+  // Mesma rota de download, mas devolve o blob em vez de disparar o
+  // "salvar como" do navegador — usado pra pré-visualização inline
+  // (imagem/PDF), onde o conteúdo é exibido na tela, não baixado.
+  fetchBlob(id) {
+    return downloadFile(`/documentos/${id}`)
+  },
+
   arquivar: (id) => api.put(`/documentos/${id}/arquivar`),
   reativar: (id) => api.put(`/documentos/${id}/reativar`),
   remove: (id) => api.delete(`/documentos/${id}`),
