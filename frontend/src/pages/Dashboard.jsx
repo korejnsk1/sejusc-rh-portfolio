@@ -8,6 +8,8 @@ import { Button } from "../components/ui/Button"
 import { Pagination } from "../components/ui/Pagination"
 import { useAuth } from "../context/AuthContext"
 import { dashboardApi } from "../lib/dashboardApi"
+import { configuracoesApi } from "../lib/configuracoesApi"
+import { getShowAniversariantes } from "../lib/preferences"
 import { PLACEHOLDER_TEXT } from "../styles/uiClasses"
 
 const ANIVERSARIANTES_PER_PAGE = 5
@@ -20,6 +22,8 @@ export function Dashboard() {
   const [metricas, setMetricas] = useState(null)
   const [loading, setLoading] = useState(true)
   const [aniversariantesPage, setAniversariantesPage] = useState(1)
+  const [painelBiUrl, setPainelBiUrl] = useState(null)
+  const showAniversariantes = getShowAniversariantes()
 
   useEffect(() => {
     let cancelled = false
@@ -38,6 +42,17 @@ export function Dashboard() {
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
+
+    // A URL do painel BI é uma configuração global (ver Configuracoes.jsx)
+    // — falha silenciosa aqui não deve travar o resto do Dashboard, só o
+    // card do BI fica sem carregar.
+    configuracoesApi
+      .get()
+      .then((data) => {
+        if (!cancelled) setPainelBiUrl(data?.painel_bi_url || null)
+      })
+      .catch(() => {})
+
     return () => {
       cancelled = true
     }
@@ -85,6 +100,7 @@ export function Dashboard() {
             />
           </div>
 
+          {showAniversariantes && (
           <Card title="Aniversariantes do mês" description="Funcionários que fazem aniversário este mês.">
             {aniversariantes.length === 0 ? (
               <p className={PLACEHOLDER_TEXT}>Nenhum aniversariante este mês.</p>
@@ -112,6 +128,7 @@ export function Dashboard() {
               </>
             )}
           </Card>
+          )}
 
           {metricas?.estagios_vencendo_em_30_dias?.length > 0 && (
             <Card title="Estágios vencendo em 30 dias" description="Contratos de estágio próximos do fim.">
@@ -132,12 +149,18 @@ export function Dashboard() {
 
           <Card title="Painel Power BI" description="Relatório interativo com indicadores do setor.">
             <div className="relative aspect-video overflow-hidden rounded-xl bg-[var(--color-surface-alt)]">
-              <iframe
-                title="Painel Power BI"
-                src="https://app.powerbi.com/view?r=eyJrIjoiMWFlZWRmYzItOGRiOC00ZjU0LWIzOTgtMzMzYjc5OTk1NDc0IiwidCI6Ijg1NDczOTk4LTFmODEtNDAxMS1iYzk3LTg3YWUwNGU2MTIwNCJ9"
-                allowFullScreen
-                className="absolute inset-0 h-full w-full border-0"
-              />
+              {painelBiUrl ? (
+                <iframe
+                  title="Painel Power BI"
+                  src={painelBiUrl}
+                  allowFullScreen
+                  className="absolute inset-0 h-full w-full border-0"
+                />
+              ) : (
+                <p className={`${PLACEHOLDER_TEXT} flex h-full items-center justify-center px-4 text-center`}>
+                  URL do painel não configurada. Um administrador pode defini-la em Configurações.
+                </p>
+              )}
             </div>
           </Card>
         </>

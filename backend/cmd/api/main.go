@@ -78,6 +78,7 @@ func run() error {
 	dashboardRepo := repository.NewDashboardRepository(db)
 	documentoRepo := repository.NewDocumentoRepository(db)
 	buscaRepo := repository.NewBuscaRepository(db)
+	configuracaoRepo := repository.NewConfiguracaoRepository(db)
 	storage := frequencia.NewStorage(cfg.ArquivosDir)
 	documentoStorage := documentos.NewStorage(cfg.ArquivosDir)
 
@@ -101,9 +102,10 @@ func run() error {
 		Frequencia: handlers.NewFrequenciaHandler(
 			funcionarioRepo, feriadoRepo, arquivoPDFRepo, arquivoZipRepo, setorRepo, storage, auditLogger,
 		),
-		Dashboard: handlers.NewDashboardHandler(dashboardRepo),
-		Documento: handlers.NewDocumentoHandler(documentoRepo, funcionarioRepo, estagiarioRepo, documentoStorage, auditLogger),
-		Busca:     handlers.NewBuscaHandler(buscaRepo),
+		Dashboard:    handlers.NewDashboardHandler(dashboardRepo),
+		Documento:    handlers.NewDocumentoHandler(documentoRepo, funcionarioRepo, estagiarioRepo, documentoStorage, auditLogger),
+		Busca:        handlers.NewBuscaHandler(buscaRepo),
+		Configuracao: handlers.NewConfiguracaoHandler(configuracaoRepo, auditLogger),
 	}
 	router := server.NewRouter(deps)
 
