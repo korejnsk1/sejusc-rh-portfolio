@@ -35,7 +35,15 @@ const MONTHS = [
 
 const CURRENT_YEAR = new Date().getFullYear()
 const YEAR_OPTIONS = [CURRENT_YEAR - 1, CURRENT_YEAR, CURRENT_YEAR + 1]
-const ZIP_LIMIT = 10
+const ZIP_LIMIT = 5
+
+// min-h-0 + overflow-y-auto + overscroll-contain: mesma receita usada em
+// MainLayout.jsx (bug original da página) e Setores.jsx (mesmo bug, de
+// dentro pra fora) — sem isso, uma tabela com muitas linhas (setores ou
+// servidores sem paginação) empurra a página inteira em vez de rolar
+// dentro de si mesma, e o scroll que chega no fim da tabela "encadeia"
+// pro resto da página.
+const TABLE_SCROLL_AREA = "flex max-h-[min(480px,50vh)] min-h-0 flex-col overflow-y-auto overscroll-contain"
 
 export function Frequencia() {
   const { user } = useAuth()
@@ -45,6 +53,7 @@ export function Frequencia() {
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth() + 1)
   const [gerarPor, setGerarPor] = useState("setores")
+  const [sectorSearch, setSectorSearch] = useState("")
   const [search, setSearch] = useState("")
   const [selectedSectors, setSelectedSectors] = useState(new Set())
   const [selectedEmployees, setSelectedEmployees] = useState(new Set())
@@ -81,13 +90,19 @@ export function Frequencia() {
       .sort((a, b) => a.nome.localeCompare(b.nome))
   }, [funcionarios, setoresList])
 
+  const filteredLotacoes = useMemo(() => {
+    const term = sectorSearch.trim().toLowerCase()
+    if (!term) return lotacoes
+    return lotacoes.filter((l) => l.nome.toLowerCase().includes(term))
+  }, [lotacoes, sectorSearch])
+
   const filteredFuncionarios = useMemo(() => {
     const term = search.trim().toLowerCase()
     if (!term) return funcionarios
     return funcionarios.filter((f) => f.nome.toLowerCase().includes(term))
   }, [funcionarios, search])
 
-  const allSectorsSelected = lotacoes.length > 0 && selectedSectors.size === lotacoes.length
+  const allSectorsSelected = filteredLotacoes.length > 0 && selectedSectors.size === filteredLotacoes.length
   const allEmployeesSelected = filteredFuncionarios.length > 0 && selectedEmployees.size === filteredFuncionarios.length
 
   function toggleSector(setorId) {
@@ -100,7 +115,7 @@ export function Frequencia() {
   }
 
   function toggleAllSectors() {
-    setSelectedSectors(allSectorsSelected ? new Set() : new Set(lotacoes.map((l) => l.setorId)))
+    setSelectedSectors(allSectorsSelected ? new Set() : new Set(filteredLotacoes.map((l) => l.setorId)))
   }
 
   function toggleEmployee(id) {
@@ -116,8 +131,9 @@ export function Frequencia() {
     setSelectedEmployees(allEmployeesSelected ? new Set() : new Set(filteredFuncionarios.map((f) => f.id)))
   }
 
-  // Lotes ZIP já gerados — persistente no backend (GET /api/frequencia/zip),
-  // visível/baixável por qualquer papel; gerar é que é restrito.
+  // Lotes ZIP já gerados — persistente no backend (GET /api/frequencia/zip,
+  // já ordenado por created_at DESC — mais recente primeiro), visível/
+  // baixável por qualquer papel; gerar é que é restrito.
   const [zipItems, setZipItems] = useState([])
   const [zipTotal, setZipTotal] = useState(0)
   const [zipOffset, setZipOffset] = useState(0)
@@ -251,115 +267,6 @@ export function Frequencia() {
         </div>
       </Card>
 
-      {canWrite && (
-        <Card
-          title={gerarPor === "setores" ? "Setores" : "Servidores"}
-          description={
-            gerarPor === "setores"
-              ? "Selecione os setores para os quais deseja gerar a frequência (empacotada em ZIP)."
-              : "Selecione os servidores para os quais deseja gerar a frequência individual (PDF)."
-          }
-          actions={
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-semibold text-[var(--color-text-muted)]">
-                {selectedCount} selecionado{selectedCount === 1 ? "" : "s"}
-              </span>
-              <Button variant="primary" icon={generating ? Loader2 : FileDown} onClick={handleGenerate} disabled={generating}>
-                {generating ? "Gerando..." : "Gerar Frequência"}
-              </Button>
-            </div>
-          }
-        >
-          {loadingFuncionarios ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-[var(--color-text-muted)]">
-              <Loader2 size={18} className="animate-spin" />
-              Carregando...
-            </div>
-          ) : gerarPor === "setores" ? (
-            lotacoes.length === 0 ? (
-              <p className={PLACEHOLDER_TEXT}>Nenhum setor cadastrado ainda.</p>
-            ) : (
-              <div className="overflow-hidden rounded-xl border border-[var(--color-border-light)]">
-                <div className="grid grid-cols-[40px_1fr_140px] items-center gap-3 bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-text-muted)] uppercase">
-                  <Checkbox checked={allSectorsSelected} onChange={toggleAllSectors} ariaLabel="Selecionar todos os setores" />
-                  <span>Lotação</span>
-                  <span>Funcionários ativos</span>
-                </div>
-                {lotacoes.map(({ setorId, nome, count }) => (
-                  <div
-                    key={setorId}
-                    className="grid grid-cols-[40px_1fr_140px] items-center gap-3 border-t border-[var(--color-border-light)] px-4 py-3 hover:bg-[var(--color-surface-alt)]"
-                  >
-                    <Checkbox
-                      checked={selectedSectors.has(setorId)}
-                      onChange={() => toggleSector(setorId)}
-                      ariaLabel={`Selecionar setor ${nome}`}
-                    />
-                    <span className="truncate text-sm font-semibold text-[var(--color-text-h)]">{nome}</span>
-                    <span className="text-sm text-[var(--color-text)]">{count}</span>
-                  </div>
-                ))}
-              </div>
-            )
-          ) : (
-            <div className="flex flex-col gap-3">
-              <div className={`max-w-sm ${FIELD_WRAP}`}>
-                <Search size={16} className="flex-shrink-0 text-[var(--color-text-muted)]" />
-                <input
-                  type="text"
-                  placeholder="Buscar por nome..."
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  className={FIELD_INPUT}
-                />
-              </div>
-
-              {filteredFuncionarios.length === 0 ? (
-                <p className={PLACEHOLDER_TEXT}>Nenhum servidor ativo encontrado.</p>
-              ) : (
-                <div className="overflow-hidden rounded-xl border border-[var(--color-border-light)]">
-                  <div className="grid grid-cols-[40px_1.4fr_1fr_1fr_100px] items-center gap-3 bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-text-muted)] uppercase">
-                    <Checkbox
-                      checked={allEmployeesSelected}
-                      onChange={toggleAllEmployees}
-                      ariaLabel="Selecionar todos os servidores"
-                    />
-                    <span>Nome</span>
-                    <span>Cargo</span>
-                    <span>Lotação</span>
-                    <span></span>
-                  </div>
-                  {filteredFuncionarios.map((funcionario) => (
-                    <div
-                      key={funcionario.id}
-                      className="grid grid-cols-[40px_1.4fr_1fr_1fr_100px] items-center gap-3 border-t border-[var(--color-border-light)] px-4 py-3 hover:bg-[var(--color-surface-alt)]"
-                    >
-                      <Checkbox
-                        checked={selectedEmployees.has(funcionario.id)}
-                        onChange={() => toggleEmployee(funcionario.id)}
-                        ariaLabel={`Selecionar ${funcionario.nome}`}
-                      />
-                      <span className="truncate text-sm font-semibold text-[var(--color-text-h)]">{funcionario.nome}</span>
-                      <span className="truncate text-sm text-[var(--color-text)]">{funcionario.cargo || "—"}</span>
-                      <span className="truncate text-sm text-[var(--color-text)]">{funcionario.secretaria_lotacao || "—"}</span>
-                      <Button
-                        variant="ghost"
-                        icon={downloadingId === `f-${funcionario.id}` ? Loader2 : Download}
-                        disabled={downloadingId === `f-${funcionario.id}`}
-                        onClick={() => handleDownloadFuncionario(funcionario)}
-                        aria-label={`Baixar folha de ${funcionario.nome}`}
-                      >
-                        Baixar
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </Card>
-      )}
-
       <Card
         title="Lotes de frequência gerados"
         description="Pacotes ZIP por setor já gerados — download disponível para qualquer usuário."
@@ -406,6 +313,136 @@ export function Frequencia() {
           </>
         )}
       </Card>
+
+      {canWrite && (
+        <Card
+          title={gerarPor === "setores" ? "Setores" : "Servidores"}
+          description={
+            gerarPor === "setores"
+              ? "Selecione os setores para os quais deseja gerar a frequência (empacotada em ZIP)."
+              : "Selecione os servidores para os quais deseja gerar a frequência individual (PDF)."
+          }
+          actions={
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-semibold text-[var(--color-text-muted)]">
+                {selectedCount} selecionado{selectedCount === 1 ? "" : "s"}
+              </span>
+              <Button variant="primary" icon={generating ? Loader2 : FileDown} onClick={handleGenerate} disabled={generating}>
+                {generating ? "Gerando..." : "Gerar Frequência"}
+              </Button>
+            </div>
+          }
+        >
+          {loadingFuncionarios ? (
+            <div className="flex items-center justify-center gap-2 py-10 text-[var(--color-text-muted)]">
+              <Loader2 size={18} className="animate-spin" />
+              Carregando...
+            </div>
+          ) : gerarPor === "setores" ? (
+            lotacoes.length === 0 ? (
+              <p className={PLACEHOLDER_TEXT}>Nenhum setor cadastrado ainda.</p>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <div className={`max-w-sm ${FIELD_WRAP}`}>
+                  <Search size={16} className="flex-shrink-0 text-[var(--color-text-muted)]" />
+                  <input
+                    type="text"
+                    placeholder="Buscar setor..."
+                    value={sectorSearch}
+                    onChange={(event) => setSectorSearch(event.target.value)}
+                    className={FIELD_INPUT}
+                  />
+                </div>
+
+                {filteredLotacoes.length === 0 ? (
+                  <p className={PLACEHOLDER_TEXT}>Nenhum setor encontrado.</p>
+                ) : (
+                  <div className="overflow-hidden rounded-xl border border-[var(--color-border-light)]">
+                    <div className="grid grid-cols-[40px_1fr_140px] items-center gap-3 bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-text-muted)] uppercase">
+                      <Checkbox checked={allSectorsSelected} onChange={toggleAllSectors} ariaLabel="Selecionar todos os setores" />
+                      <span>Lotação</span>
+                      <span>Funcionários ativos</span>
+                    </div>
+                    <div className={TABLE_SCROLL_AREA}>
+                      {filteredLotacoes.map(({ setorId, nome, count }) => (
+                        <div
+                          key={setorId}
+                          className="grid grid-cols-[40px_1fr_140px] items-center gap-3 border-t border-[var(--color-border-light)] px-4 py-3 hover:bg-[var(--color-surface-alt)]"
+                        >
+                          <Checkbox
+                            checked={selectedSectors.has(setorId)}
+                            onChange={() => toggleSector(setorId)}
+                            ariaLabel={`Selecionar setor ${nome}`}
+                          />
+                          <span className="truncate text-sm font-semibold text-[var(--color-text-h)]">{nome}</span>
+                          <span className="text-sm text-[var(--color-text)]">{count}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          ) : (
+            <div className="flex flex-col gap-3">
+              <div className={`max-w-sm ${FIELD_WRAP}`}>
+                <Search size={16} className="flex-shrink-0 text-[var(--color-text-muted)]" />
+                <input
+                  type="text"
+                  placeholder="Buscar por nome..."
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  className={FIELD_INPUT}
+                />
+              </div>
+
+              {filteredFuncionarios.length === 0 ? (
+                <p className={PLACEHOLDER_TEXT}>Nenhum servidor ativo encontrado.</p>
+              ) : (
+                <div className="overflow-hidden rounded-xl border border-[var(--color-border-light)]">
+                  <div className="grid grid-cols-[40px_1.4fr_1fr_1fr_100px] items-center gap-3 bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-text-muted)] uppercase">
+                    <Checkbox
+                      checked={allEmployeesSelected}
+                      onChange={toggleAllEmployees}
+                      ariaLabel="Selecionar todos os servidores"
+                    />
+                    <span>Nome</span>
+                    <span>Cargo</span>
+                    <span>Lotação</span>
+                    <span></span>
+                  </div>
+                  <div className={TABLE_SCROLL_AREA}>
+                    {filteredFuncionarios.map((funcionario) => (
+                      <div
+                        key={funcionario.id}
+                        className="grid grid-cols-[40px_1.4fr_1fr_1fr_100px] items-center gap-3 border-t border-[var(--color-border-light)] px-4 py-3 hover:bg-[var(--color-surface-alt)]"
+                      >
+                        <Checkbox
+                          checked={selectedEmployees.has(funcionario.id)}
+                          onChange={() => toggleEmployee(funcionario.id)}
+                          ariaLabel={`Selecionar ${funcionario.nome}`}
+                        />
+                        <span className="truncate text-sm font-semibold text-[var(--color-text-h)]">{funcionario.nome}</span>
+                        <span className="truncate text-sm text-[var(--color-text)]">{funcionario.cargo || "—"}</span>
+                        <span className="truncate text-sm text-[var(--color-text)]">{funcionario.secretaria_lotacao || "—"}</span>
+                        <Button
+                          variant="ghost"
+                          icon={downloadingId === `f-${funcionario.id}` ? Loader2 : Download}
+                          disabled={downloadingId === `f-${funcionario.id}`}
+                          onClick={() => handleDownloadFuncionario(funcionario)}
+                          aria-label={`Baixar folha de ${funcionario.nome}`}
+                        >
+                          Baixar
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+      )}
     </div>
   )
 }
