@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Download, Loader2 } from "lucide-react"
+import { Download, Loader2, Trash2 } from "lucide-react"
 import { documentosApi } from "../../lib/documentosApi"
 import { DocumentPreviewModal } from "./DocumentPreviewModal"
 
@@ -30,6 +30,9 @@ const ANEXAR_BTN =
 const DOWNLOAD_BTN =
   "flex h-[30px] w-[30px] flex-shrink-0 items-center justify-center rounded-full border border-[var(--color-border)] text-[var(--color-text-muted)] transition-all duration-150 hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-h)] active:scale-90 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
 
+const REMOVE_BTN =
+  "flex h-[30px] w-[30px] flex-shrink-0 items-center justify-center rounded-full border border-[var(--color-border)] text-[var(--color-text-muted)] transition-all duration-150 hover:border-rose-500 hover:bg-rose-500/10 hover:text-rose-500 active:scale-90 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[var(--color-border)] disabled:hover:bg-transparent disabled:hover:text-[var(--color-text-muted)]"
+
 // Anexos de funcionário/estagiário — mesma UI pras duas fichas, só troca o
 // "dono" (funcionario_id x estagiario_id, nunca os dois juntos, ver
 // CHECK chk_documentos_dono no schema).
@@ -38,6 +41,7 @@ export function DocumentsSection({ ownerId, ownerType, canWrite }) {
   const [loading, setLoading] = useState(true)
   const [uploadingType, setUploadingType] = useState(null)
   const [downloadingId, setDownloadingId] = useState(null)
+  const [removingId, setRemovingId] = useState(null)
   const [previewDoc, setPreviewDoc] = useState(null)
   const fileInputRef = useRef(null)
   const pendingTypeRef = useRef(null)
@@ -106,6 +110,19 @@ export function DocumentsSection({ ownerId, ownerType, canWrite }) {
     }
   }
 
+  async function handleRemove(doc, tipo) {
+    setRemovingId(doc.id)
+    try {
+      await documentosApi.remove(doc.id)
+      toast.success(`${tipo} removido.`)
+      await load()
+    } catch (error) {
+      toast.error(error.message || "Não foi possível remover o documento.")
+    } finally {
+      setRemovingId(null)
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center gap-2 py-6 text-[var(--color-text-muted)]">
@@ -152,6 +169,18 @@ export function DocumentsSection({ ownerId, ownerType, canWrite }) {
                     <Download size={14} />
                   )}
                 </button>
+                {canWrite && doc && (
+                  <button
+                    type="button"
+                    className={REMOVE_BTN}
+                    disabled={removingId === doc.id}
+                    onClick={() => handleRemove(doc, tipo)}
+                    aria-label={`Remover ${tipo}`}
+                    title="Remover"
+                  >
+                    {removingId === doc.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                  </button>
+                )}
                 {canWrite && (
                   <button
                     type="button"
