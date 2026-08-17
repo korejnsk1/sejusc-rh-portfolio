@@ -261,8 +261,14 @@ export function Setores() {
                 precisa de um teto explícito pra decidir quando rolar, mas um
                 valor 100% fixo estoura em janelas mais baixas — o vh garante
                 que sobre espaço pro resto do card (busca, cabeçalho, form)
-                sem a página inteira precisar rolar. */}
-            <div className="flex h-[min(420px,45vh)] min-h-0 flex-col gap-1 overflow-y-auto pr-1">
+                sem a página inteira precisar rolar. overscroll-contain trava
+                o scroll aqui dentro assim que a lista chega no fim — sem
+                isso, o scroll "encadeia" pro <main> por baixo (mesmo bug do
+                MainLayout.jsx, só que de dentro pra fora): a lista pequena
+                termina de rolar e o resto da PÁGINA continua rolando junto,
+                expondo espaço vazio (o fundo escuro/azulado do tema) abaixo
+                do card, que é exatamente o bug relatado. */}
+            <div className="flex h-[min(420px,45vh)] min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain pr-1">
               {filteredSetores.length === 0 ? (
                 <p className={PLACEHOLDER_TEXT}>Nenhum setor encontrado.</p>
               ) : (
@@ -345,7 +351,7 @@ export function Setores() {
               </span>
             </div>
 
-            <div className="h-[min(420px,45vh)] min-h-0 overflow-y-auto pr-1">
+            <div className="h-[min(420px,45vh)] min-h-0 overflow-y-auto overscroll-contain pr-1">
               {pessoasNoSetorAtivo.length === 0 ? (
                 <p className={PLACEHOLDER_TEXT}>Nenhum funcionário ou estagiário ativo neste setor ainda.</p>
               ) : (
