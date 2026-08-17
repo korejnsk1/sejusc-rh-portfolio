@@ -43,7 +43,7 @@ const ZIP_LIMIT = 5
 // servidores sem paginação) empurra a página inteira em vez de rolar
 // dentro de si mesma, e o scroll que chega no fim da tabela "encadeia"
 // pro resto da página.
-const TABLE_SCROLL_AREA = "flex max-h-[min(480px,50vh)] min-h-0 flex-col overflow-y-auto overscroll-contain"
+const TABLE_SCROLL_AREA = ""
 
 export function Frequencia() {
   const { user } = useAuth()
