@@ -103,6 +103,14 @@ func (h *FuncionarioHandler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, msg)
 		return
 	}
+	// Só no Create, de propósito — ver o comentário em validate.Data sobre
+	// o funcionário legado com data_nascimento=1111-01-01: essa checagem
+	// impede que dado novo assim ENTRE no sistema, mas não trava a edição
+	// de quem já está com uma data ruim salva.
+	if msg := validate.Data(f.DataNascimento, "data de nascimento"); msg != "" {
+		response.Error(w, http.StatusBadRequest, msg)
+		return
+	}
 	if _, ok := resolverSetorAtivo(r.Context(), w, r, h.setores, f.SetorID); !ok {
 		return
 	}

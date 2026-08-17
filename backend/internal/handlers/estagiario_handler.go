@@ -94,6 +94,15 @@ func (h *EstagiarioHandler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, msg)
 		return
 	}
+	// Só no Create, de propósito — mesmo raciocínio do comentário
+	// equivalente em FuncionarioHandler.Create: já existe um estagiário
+	// real em produção com final_contrato anterior a inicio_contrato
+	// (troca de mês na digitação), e essa checagem não deve travar a
+	// edição de quem já está salvo assim, só impedir dado novo errado.
+	if msg := periodosEstagiarioInvalidos(&e); msg != "" {
+		response.Error(w, http.StatusBadRequest, msg)
+		return
+	}
 	if _, ok := resolverSetorAtivo(r.Context(), w, r, h.setores, e.SetorID); !ok {
 		return
 	}
@@ -199,4 +208,21 @@ func validateEstagiario(e *models.Estagiario) (string, bool) {
 		return "CPF inválido", false
 	}
 	return "", true
+}
+
+// periodosEstagiarioInvalidos checa a ordem dos três pares de data que um
+// estagiário carrega (curso, contrato, estágio em si) — cada par é
+// opcional, só a ORDEM entre os dois lados de um mesmo par é validada
+// quando ambos vêm preenchidos (ver validate.PeriodoData).
+func periodosEstagiarioInvalidos(e *models.Estagiario) string {
+	if msg := validate.PeriodoData(e.DataInicioCurso, e.DataFimCurso, "data de início do curso", "data de fim do curso"); msg != "" {
+		return msg
+	}
+	if msg := validate.PeriodoData(e.InicioContrato, e.FinalContrato, "início do contrato", "final do contrato"); msg != "" {
+		return msg
+	}
+	if msg := validate.PeriodoData(e.DataInicioEstagio, e.DataFimEstagio, "data de início do estágio", "data de fim do estágio"); msg != "" {
+		return msg
+	}
+	return ""
 }

@@ -252,6 +252,8 @@ func situacaoLabel(s Situacao) string {
 		return "FERIADO"
 	case SituacaoPontoFacultativo:
 		return "PONTO FACULTATIVO"
+	case SituacaoRecesso: // só aparece na folha de estagiário, ver pdf_estagiario.go
+		return "RECESSO"
 	default:
 		return ""
 	}

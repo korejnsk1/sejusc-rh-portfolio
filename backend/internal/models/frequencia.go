@@ -23,6 +23,17 @@ type ArquivoPDF struct {
 	CreatedAt     time.Time `json:"created_at" db:"created_at"`
 }
 
+// ArquivoPDFEstagiario espelha ArquivoPDF, mas para folhas de estagiário —
+// tabela própria (`arquivos_pdf_estagiario`) em vez de reaproveitar
+// `arquivos_pdf`, que tem `funcionario_id NOT NULL` com FK própria (ver
+// migrations/000006_arquivos_pdf_estagiario).
+type ArquivoPDFEstagiario struct {
+	ID           int64     `json:"id" db:"id"`
+	EstagiarioID int64     `json:"estagiario_id" db:"estagiario_id"`
+	CaminhoPDF   string    `json:"caminho_pdf" db:"caminho_pdf"`
+	CreatedAt    time.Time `json:"created_at" db:"created_at"`
+}
+
 // ArquivoZip registra um lote de folhas de frequência de um setor inteiro,
 // empacotadas num único ZIP pra download.
 type ArquivoZip struct {

@@ -44,6 +44,17 @@ type Estagiario struct {
 	DataInicioEstagio *Date `json:"data_inicio_estagio,omitempty"`
 	DataFimEstagio    *Date `json:"data_fim_estagio,omitempty"`
 
+	// Horario/HorarioEntrada/HorarioSaida/RecessoInicio/RecessoFinal
+	// existem na migration desde o início mas nunca tinham sido mapeados
+	// pro Go — mesmo achado já feito uma vez para Funcionario (ver
+	// BACKLOG.md item 6): a folha de frequência de estagiário precisa
+	// deles pro cabeçalho e pra marcar "RECESSO" na grade de dias.
+	Horario        *string `json:"horario,omitempty"`
+	HorarioEntrada *string `json:"horario_entrada,omitempty"`
+	HorarioSaida   *string `json:"horario_saida,omitempty"`
+	RecessoInicio  *Date   `json:"recesso_inicio,omitempty"`
+	RecessoFinal   *Date   `json:"recesso_final,omitempty"`
+
 	CadastradoPor *int64    `json:"cadastrado_por,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
@@ -87,6 +98,12 @@ type EstagiarioRow struct {
 	FinalContrato     *Date `db:"final_contrato"`
 	DataInicioEstagio *Date `db:"data_inicio_estagio"`
 	DataFimEstagio    *Date `db:"data_fim_estagio"`
+
+	Horario        *string `db:"horario"`
+	HorarioEntrada *string `db:"horario_entrada"`
+	HorarioSaida   *string `db:"horario_saida"`
+	RecessoInicio  *Date   `db:"recesso_inicio"`
+	RecessoFinal   *Date   `db:"recesso_final"`
 
 	CadastradoPor *int64     `db:"cadastrado_por"`
 	CreatedAt     time.Time  `db:"created_at"`

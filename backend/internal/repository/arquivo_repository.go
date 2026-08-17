@@ -61,6 +61,25 @@ func (r *ArquivoPDFRepository) FindByID(ctx context.Context, id int64) (*models.
 	return &out, nil
 }
 
+// ArquivoPDFEstagiarioRepository espelha ArquivoPDFRepository, mas grava
+// em `arquivos_pdf_estagiario` (ver migrations/000006 pro motivo de ser
+// uma tabela própria em vez de reaproveitar `arquivos_pdf`).
+type ArquivoPDFEstagiarioRepository struct{ db *sqlx.DB }
+
+func NewArquivoPDFEstagiarioRepository(db *sqlx.DB) *ArquivoPDFEstagiarioRepository {
+	return &ArquivoPDFEstagiarioRepository{db: db}
+}
+
+func (r *ArquivoPDFEstagiarioRepository) Create(ctx context.Context, a *models.ArquivoPDFEstagiario) (int64, error) {
+	res, err := r.db.ExecContext(ctx, `
+		INSERT INTO arquivos_pdf_estagiario (estagiario_id, caminho_pdf) VALUES (?, ?)
+	`, a.EstagiarioID, a.CaminhoPDF)
+	if err != nil {
+		return 0, fmt.Errorf("repository: registrar arquivo_pdf_estagiario: %w", err)
+	}
+	return res.LastInsertId()
+}
+
 // ArquivoZipRepository rastreia os lotes de frequência por setor/mês.
 type ArquivoZipRepository struct{ db *sqlx.DB }
 

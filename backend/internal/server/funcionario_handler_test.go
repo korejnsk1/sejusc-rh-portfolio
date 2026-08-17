@@ -47,6 +47,42 @@ func TestFuncionarioHTTP_CriarListarBuscarAtualizarDesligarRestaurar(t *testing.
 		}
 	})
 
+	t.Run("data de nascimento absurda no create dá 400", func(t *testing.T) {
+		// Bug real de dado (não de código) achado ao construir esta
+		// validação — ver BACKLOG.md item 11: já existe em produção um
+		// funcionário com data_nascimento=1111-01-01, claramente um valor
+		// nunca preenchido de verdade. validate.Data trava isso pra dado
+		// NOVO (Create), sem tentar corrigir retroativamente quem já está
+		// salvo assim.
+		status, data := app.doJSON(t, http.MethodPost, "/api/funcionarios", tokenRH, map[string]any{
+			"nome": "Data Absurda", "status": "ativo", "cpf": cpfValidoDeTeste("100000003"),
+			"data_nascimento": "1111-01-01",
+		})
+		if status != http.StatusBadRequest {
+			t.Errorf("status = %d, want 400: %+v", status, data)
+		}
+	})
+
+	t.Run("data de nascimento no futuro no create dá 400", func(t *testing.T) {
+		status, data := app.doJSON(t, http.MethodPost, "/api/funcionarios", tokenRH, map[string]any{
+			"nome": "Data Futura", "status": "ativo", "cpf": cpfValidoDeTeste("100000004"),
+			"data_nascimento": "2099-01-01",
+		})
+		if status != http.StatusBadRequest {
+			t.Errorf("status = %d, want 400: %+v", status, data)
+		}
+	})
+
+	t.Run("data de nascimento plausível no create passa", func(t *testing.T) {
+		status, data := app.doJSON(t, http.MethodPost, "/api/funcionarios", tokenRH, map[string]any{
+			"nome": "Data Plausível", "status": "ativo", "cpf": cpfValidoDeTeste("100000005"),
+			"data_nascimento": "1990-05-10",
+		})
+		if status != http.StatusCreated {
+			t.Errorf("status = %d, want 201: %+v", status, data)
+		}
+	})
+
 	t.Run("status vazio no update dá 400 (não 500)", func(t *testing.T) {
 		// Bug real já corrigido nesta base (ver BACKLOG.md item 4): Update
 		// é substituição completa, sem status no corpo o Go zera pra "" e

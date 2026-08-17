@@ -38,6 +38,20 @@ func PathZip(setor string, ano, mes int) string {
 	return filepath.ToSlash(filepath.Join("frequencia", "zip", fmt.Sprintf("%04d-%02d_%s.zip", ano, mes, safe)))
 }
 
+// PathPDFEstagiario/PathZipEstagiario espelham PathPDF/PathZip, num
+// diretório próprio ("pdf-estagiario"/"zip-estagiario") — necessário
+// porque o id de um estagiário e o de um funcionário são sequências
+// independentes (podem colidir), e um lote de estagiários do mesmo
+// setor/mês de um lote de funcionários não pode sobrescrever o outro.
+func PathPDFEstagiario(estagiarioID int64, ano, mes int) string {
+	return filepath.ToSlash(filepath.Join("frequencia", "pdf-estagiario", fmt.Sprintf("%d", estagiarioID), fmt.Sprintf("%04d-%02d.pdf", ano, mes)))
+}
+
+func PathZipEstagiario(setor string, ano, mes int) string {
+	safe := sanitizeFileComponent(setor)
+	return filepath.ToSlash(filepath.Join("frequencia", "zip-estagiario", fmt.Sprintf("%04d-%02d_%s.zip", ano, mes, safe)))
+}
+
 func (s *Storage) Save(relPath string, data []byte) error {
 	abs := s.absPath(relPath)
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {

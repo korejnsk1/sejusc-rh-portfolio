@@ -12,6 +12,7 @@ import (
 	"sejuscrh-v4/backend/internal/audit"
 	"sejuscrh-v4/backend/internal/models"
 	"sejuscrh-v4/backend/internal/repository"
+	"sejuscrh-v4/backend/internal/validate"
 	"sejuscrh-v4/backend/pkg/response"
 )
 
@@ -92,6 +93,10 @@ func (h *FuncionarioSubrecursosHandler) CreateBeneficiario(w http.ResponseWriter
 	}
 	if b.Nome == "" {
 		response.Error(w, http.StatusBadRequest, "nome é obrigatório")
+		return
+	}
+	if msg := validate.Data(b.DataNascimento, "data de nascimento"); msg != "" {
+		response.Error(w, http.StatusBadRequest, msg)
 		return
 	}
 	b.FuncionarioID = funcionarioID

@@ -74,6 +74,7 @@ func run() error {
 	feriadoRepo := repository.NewFeriadoRepository(db)
 	setorRepo := repository.NewSetorRepository(db)
 	arquivoPDFRepo := repository.NewArquivoPDFRepository(db)
+	arquivoPDFEstagiarioRepo := repository.NewArquivoPDFEstagiarioRepository(db)
 	arquivoZipRepo := repository.NewArquivoZipRepository(db)
 	dashboardRepo := repository.NewDashboardRepository(db)
 	documentoRepo := repository.NewDocumentoRepository(db)
@@ -100,7 +101,9 @@ func run() error {
 		Feriado:    handlers.NewFeriadoHandler(feriadoRepo, auditLogger),
 		Setor:      handlers.NewSetorHandler(setorRepo, auditLogger),
 		Frequencia: handlers.NewFrequenciaHandler(
-			funcionarioRepo, feriadoRepo, arquivoPDFRepo, arquivoZipRepo, setorRepo, storage, auditLogger,
+			funcionarioRepo, estagiarioRepo, feriadoRepo,
+			arquivoPDFRepo, arquivoPDFEstagiarioRepo, arquivoZipRepo,
+			setorRepo, storage, auditLogger,
 		),
 		Dashboard:    handlers.NewDashboardHandler(dashboardRepo),
 		Documento:    handlers.NewDocumentoHandler(documentoRepo, funcionarioRepo, estagiarioRepo, documentoStorage, auditLogger),

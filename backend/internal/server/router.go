@@ -126,6 +126,7 @@ func NewRouter(d Dependencies) http.Handler {
 				r.Get("/", d.Estagiario.List)
 				r.Get("/{id}", d.Estagiario.Get)
 				r.Get("/{id}/documentos", d.Documento.ListPorEstagiario)
+				r.Get("/{id}/frequencia", d.Frequencia.DownloadPDFEstagiario)
 
 				r.Group(func(r chi.Router) {
 					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
@@ -133,6 +134,8 @@ func NewRouter(d Dependencies) http.Handler {
 					r.Put("/{id}", d.Estagiario.Update)
 					r.Delete("/{id}", d.Estagiario.Delete)
 					r.Post("/{id}/restaurar", d.Estagiario.Restore)
+
+					r.Post("/{id}/frequencia/gerar", d.Frequencia.GerarPDFEstagiario)
 				})
 			})
 
@@ -195,13 +198,18 @@ func NewRouter(d Dependencies) http.Handler {
 
 			// Lotes de frequência por setor (ZIP) — leitura livre,
 			// geração só admin/rh. Download individual fica em
-			// /funcionarios/{id}/frequencia acima.
+			// /funcionarios/{id}/frequencia e /estagiarios/{id}/frequencia
+			// acima. Lote de funcionário e de estagiário compartilham a
+			// mesma listagem/download (distinguíveis pelo campo `tipo`,
+			// "frequencia" vs "frequencia_estagiario") — só a GERAÇÃO tem
+			// rota própria, porque lê de tabelas diferentes.
 			r.Route("/frequencia/zip", func(r chi.Router) {
 				r.Get("/", d.Frequencia.ListZip)
 				r.Get("/{id}", d.Frequencia.DownloadZip)
 				r.Group(func(r chi.Router) {
 					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
 					r.Post("/", d.Frequencia.GerarZip)
+					r.Post("/estagiarios", d.Frequencia.GerarZipEstagiario)
 				})
 			})
 		})

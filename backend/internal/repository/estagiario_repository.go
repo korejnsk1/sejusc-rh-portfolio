@@ -40,6 +40,8 @@ const estagiarioColumns = `
 	estagiarios.pcd, estagiarios.tipo_deficiencia, estagiarios.laudo_medico,
 	estagiarios.data_inicio_curso, estagiarios.data_fim_curso, estagiarios.inicio_contrato, estagiarios.final_contrato,
 	estagiarios.data_inicio_estagio, estagiarios.data_fim_estagio,
+	estagiarios.horario, estagiarios.horario_entrada, estagiarios.horario_saida,
+	estagiarios.recesso_inicio, estagiarios.recesso_final,
 	estagiarios.cadastrado_por, estagiarios.created_at, estagiarios.updated_at, estagiarios.deleted_at
 `
 
@@ -128,14 +130,18 @@ func (r *EstagiarioRepository) Create(ctx context.Context, e *models.Estagiario)
 			banco_enc, agencia_enc, conta_corrente_enc, valor_bolsa_enc, auxilio_transporte_enc,
 			etnia_raca, tipo_sanguineo, estado_civil, pcd, tipo_deficiencia, laudo_medico,
 			data_inicio_curso, data_fim_curso, inicio_contrato, final_contrato,
-			data_inicio_estagio, data_fim_estagio, cadastrado_por
+			data_inicio_estagio, data_fim_estagio,
+			horario, horario_entrada, horario_saida, recesso_inicio, recesso_final,
+			cadastrado_por
 		) VALUES (
 			?, ?, ?, ?, ?, ?, ?,
 			?, ?, ?, ?, ?, ?,
 			?, ?, ?, ?, ?,
 			?, ?, ?, ?, ?, ?,
 			?, ?, ?, ?,
-			?, ?, ?
+			?, ?,
+			?, ?, ?, ?, ?,
+			?
 		)
 	`,
 		e.Nome, e.Cargo, e.SetorID, e.Curso, e.PeriodoAno, e.TurnoModalidade, e.Status,
@@ -143,7 +149,9 @@ func (r *EstagiarioRepository) Create(ctx context.Context, e *models.Estagiario)
 		nullableStr(enc.banco), nullableStr(enc.agencia), nullableStr(enc.contaCorrente), nullableStr(enc.valorBolsa), nullableStr(enc.auxilioTransporte),
 		e.EtniaRaca, e.TipoSanguineo, e.EstadoCivil, e.PCD, e.TipoDeficiencia, e.LaudoMedico,
 		e.DataInicioCurso, e.DataFimCurso, e.InicioContrato, e.FinalContrato,
-		e.DataInicioEstagio, e.DataFimEstagio, e.CadastradoPor,
+		e.DataInicioEstagio, e.DataFimEstagio,
+		e.Horario, e.HorarioEntrada, e.HorarioSaida, e.RecessoInicio, e.RecessoFinal,
+		e.CadastradoPor,
 	)
 	if err != nil {
 		if errors.Is(mysqlDuplicateKey(err), ErrDuplicate) {
@@ -167,7 +175,8 @@ func (r *EstagiarioRepository) Update(ctx context.Context, id int64, e *models.E
 			banco_enc = ?, agencia_enc = ?, conta_corrente_enc = ?, valor_bolsa_enc = ?, auxilio_transporte_enc = ?,
 			etnia_raca = ?, tipo_sanguineo = ?, estado_civil = ?, pcd = ?, tipo_deficiencia = ?, laudo_medico = ?,
 			data_inicio_curso = ?, data_fim_curso = ?, inicio_contrato = ?, final_contrato = ?,
-			data_inicio_estagio = ?, data_fim_estagio = ?
+			data_inicio_estagio = ?, data_fim_estagio = ?,
+			horario = ?, horario_entrada = ?, horario_saida = ?, recesso_inicio = ?, recesso_final = ?
 		WHERE id = ? AND deleted_at IS NULL
 	`,
 		e.Nome, e.Cargo, e.SetorID, e.Curso, e.PeriodoAno, e.TurnoModalidade, e.Status,
@@ -175,7 +184,8 @@ func (r *EstagiarioRepository) Update(ctx context.Context, id int64, e *models.E
 		nullableStr(enc.banco), nullableStr(enc.agencia), nullableStr(enc.contaCorrente), nullableStr(enc.valorBolsa), nullableStr(enc.auxilioTransporte),
 		e.EtniaRaca, e.TipoSanguineo, e.EstadoCivil, e.PCD, e.TipoDeficiencia, e.LaudoMedico,
 		e.DataInicioCurso, e.DataFimCurso, e.InicioContrato, e.FinalContrato,
-		e.DataInicioEstagio, e.DataFimEstagio, id,
+		e.DataInicioEstagio, e.DataFimEstagio,
+		e.Horario, e.HorarioEntrada, e.HorarioSaida, e.RecessoInicio, e.RecessoFinal, id,
 	)
 	if err != nil {
 		if errors.Is(mysqlDuplicateKey(err), ErrDuplicate) {
@@ -320,6 +330,11 @@ func (r *EstagiarioRepository) decrypt(row models.EstagiarioRow) (*models.Estagi
 		FinalContrato:        row.FinalContrato,
 		DataInicioEstagio:    row.DataInicioEstagio,
 		DataFimEstagio:       row.DataFimEstagio,
+		Horario:              row.Horario,
+		HorarioEntrada:       row.HorarioEntrada,
+		HorarioSaida:         row.HorarioSaida,
+		RecessoInicio:        row.RecessoInicio,
+		RecessoFinal:         row.RecessoFinal,
 		CadastradoPor:        row.CadastradoPor,
 		CreatedAt:            row.CreatedAt,
 		UpdatedAt:            row.UpdatedAt,

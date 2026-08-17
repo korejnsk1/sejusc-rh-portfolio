@@ -87,7 +87,7 @@ func Reset(t *testing.T, db *sqlx.DB) {
 
 func truncateAll(db *sqlx.DB) error {
 	tabelas := []string{
-		"audit_logs", "arquivos_pdf", "arquivos_zip", "documentos",
+		"audit_logs", "arquivos_pdf", "arquivos_pdf_estagiario", "arquivos_zip", "documentos",
 		"document_templates", "beneficiarios", "funcionario_ferias",
 		"funcionario_transferencias", "feriados_municipais",
 		"estagiarios", "funcionarios", "usuarios", "setores",

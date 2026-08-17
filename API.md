@@ -273,6 +273,10 @@ regra de acesso idênticos, só trocando `/funcionarios` por `/estagiarios`.
   "data_inicio_curso": null, "data_fim_curso": null,
   "inicio_contrato": null, "final_contrato": null,
   "data_inicio_estagio": "2026-02-01", "data_fim_estagio": "2027-02-01",
+  // usados na folha de frequência (ver seção Frequência) — existiam na
+  // migration desde o início mas só passaram a ser lidos/escritos agora
+  "horario": "08:00 às 14:00", "horario_entrada": "08:00", "horario_saida": "14:00",
+  "recesso_inicio": null, "recesso_final": null,
   "cadastrado_por": null, "created_at": "...", "updated_at": "..."
 }
 ```
@@ -394,16 +398,44 @@ exigiria a mesma proteção que tem no MySQL.
 
 **Limitação conhecida:** férias não são marcadas automaticamente na folha
 ainda (precisaria de datas exatas de início/fim, que o schema atual não
-guarda — `funcionario_ferias` é texto livre); frequência de estagiários
-(período 21-a-20, diferente do mês calendário de funcionários) também
-ainda não foi implementada.
+guarda — `funcionario_ferias` é texto livre).
+
+### Funcionário — mês calendário
 
 | Rota | Papel mínimo | Descrição |
 |---|---|---|
 | `POST /api/funcionarios/{id}/frequencia/gerar?ano=&mes=` | admin/rh | gera (ou regenera, sobrescrevendo) a folha daquele mês → `{"id", "caminho"}` |
 | `GET /api/funcionarios/{id}/frequencia?ano=&mes=` | qualquer autenticado | baixa o PDF (`application/pdf`); `404` se ainda não foi gerado |
 | `POST /api/frequencia/zip?ano=&mes=&setor_id=` | admin/rh | gera a folha de cada funcionário ativo do setor (reaproveitando as que já existem) e empacota num `.zip` → `{"id", "caminho", "total_funcionarios"}`. `setor_id` precisa existir (`404` senão) — não precisa estar `ativo`: é leitura, não atribuição nova |
-| `GET /api/frequencia/zip` (`?mes=`, `?ano=`, `?secretaria_lotacao=`, `?limit=`, `?offset=`) | qualquer autenticado | lista os lotes já gerados |
+
+### Estagiário — período 21 a 20 (não é mês calendário)
+
+Mesmíssimo padrão de funcionário, mas `mes` é o mês de **início** do
+período (dia 21 até o dia 20 do mês seguinte — confirmado contra a fonte
+real do V3, `converte_estagiario.py`: só estagiário usa esse período).
+`?mes=8&ano=2026` gera a folha de 21/08 a 20/09/2026. Sem matrícula/função
+no PDF (não se aplicam); folha tem uma coluna "Horário" a mais por dia; e
+marca **RECESSO** na grade quando o estagiário tem
+`recesso_inicio`/`recesso_final` cadastrados e o dia cai dentro do
+intervalo (prioridade: fim de semana > ponto facultativo > recesso >
+feriado).
+
+| Rota | Papel mínimo | Descrição |
+|---|---|---|
+| `POST /api/estagiarios/{id}/frequencia/gerar?ano=&mes=` | admin/rh | gera (ou regenera) a folha do período que começa em `mes`/`ano` → `{"id", "caminho"}` |
+| `GET /api/estagiarios/{id}/frequencia?ano=&mes=` | qualquer autenticado | baixa o PDF; `404` se ainda não foi gerado |
+| `POST /api/frequencia/zip/estagiarios?ano=&mes=&setor_id=` | admin/rh | gera a folha de cada estagiário ativo do setor e empacota num `.zip` → `{"id", "caminho", "total_estagiarios"}` |
+
+### Lotes ZIP — listagem/download compartilhados
+
+Lote de funcionário e de estagiário usam a mesma listagem/download
+(gerar é que tem rota própria, porque lê de tabelas diferentes) —
+distinguíveis pelo campo `tipo`: `"frequencia"` (funcionário) ou
+`"frequencia_estagiario"` (estagiário).
+
+| Rota | Papel mínimo | Descrição |
+|---|---|---|
+| `GET /api/frequencia/zip` (`?mes=`, `?ano=`, `?secretaria_lotacao=`, `?limit=`, `?offset=`) | qualquer autenticado | lista os lotes já gerados, dos dois tipos |
 | `GET /api/frequencia/zip/{id}` | qualquer autenticado | baixa o `.zip` (`application/zip`) |
 
 `ano`/`mes` são opcionais em todas as rotas de frequência — padrão é o

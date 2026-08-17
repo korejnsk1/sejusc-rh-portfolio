@@ -69,6 +69,7 @@ func newTestAppComRateLimit(t *testing.T, requestsPerMinute, burst int) *testApp
 	feriadoRepo := repository.NewFeriadoRepository(db)
 	setorRepo := repository.NewSetorRepository(db)
 	arquivoPDFRepo := repository.NewArquivoPDFRepository(db)
+	arquivoPDFEstagiarioRepo := repository.NewArquivoPDFEstagiarioRepository(db)
 	arquivoZipRepo := repository.NewArquivoZipRepository(db)
 	dashboardRepo := repository.NewDashboardRepository(db)
 	documentoRepo := repository.NewDocumentoRepository(db)
@@ -100,7 +101,9 @@ func newTestAppComRateLimit(t *testing.T, requestsPerMinute, burst int) *testApp
 		Feriado:    handlers.NewFeriadoHandler(feriadoRepo, auditLogger),
 		Setor:      handlers.NewSetorHandler(setorRepo, auditLogger),
 		Frequencia: handlers.NewFrequenciaHandler(
-			funcionarioRepo, feriadoRepo, arquivoPDFRepo, arquivoZipRepo, setorRepo, storage, auditLogger,
+			funcionarioRepo, estagiarioRepo, feriadoRepo,
+			arquivoPDFRepo, arquivoPDFEstagiarioRepo, arquivoZipRepo,
+			setorRepo, storage, auditLogger,
 		),
 		Dashboard: handlers.NewDashboardHandler(dashboardRepo),
 		Documento: handlers.NewDocumentoHandler(documentoRepo, funcionarioRepo, estagiarioRepo, documentoStorage, auditLogger),
