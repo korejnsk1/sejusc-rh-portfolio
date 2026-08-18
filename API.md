@@ -252,6 +252,70 @@ No download, o backend recalcula o SHA-256 do que está em disco e recusa
 servir (`500`) se não bater com o `checksum_sha256` gravado no upload —
 sinal de corrupção do arquivo em disco.
 
+## Templates de documento
+
+Modelos `.docx` com placeholders `{{campo}}` (declaração, atestado,
+ofício) usados pra gerar um documento já preenchido com os dados de um
+funcionário/estagiário. Diferente de "Documentos anexados" acima: aqui o
+`.docx` do MODELO fica no banco (`document_templates.conteudo`, BLOB —
+não em disco), e "gerar" não persiste nada — é transformação pura, pode
+ser repetido quantas vezes quiser, sempre com os dados mais atuais.
+
+| Rota | Papel mínimo | Descrição |
+|---|---|---|
+| `GET /api/document-templates` | qualquer autenticado | lista templates (sem o `.docx` em si) |
+| `POST /api/document-templates` | admin/rh | upload — `multipart/form-data` |
+| `DELETE /api/document-templates/{id}` | admin/rh | exclusão física (sem soft-delete — nada referencia um template por FK) |
+| `GET /api/document-templates/{id}/gerar` (`?tipo_pessoa=&pessoa_id=`) | qualquer autenticado | gera o `.docx` preenchido e devolve pra download |
+
+`POST /api/document-templates` — campos do form (multipart):
+- `arquivo` (obrigatório): o `.docx` do modelo. Rejeitado (`400`) se não
+  for um `.docx` válido (zip com `word/document.xml`) — testado no
+  upload, não só na hora de gerar.
+- `nome` (opcional — padrão: nome do arquivo sem a extensão).
+- `tipo` (opcional, texto livre — o frontend usa `declaracao`/
+  `atestado`/`oficio`/`outro`, mas o backend não valida um conjunto
+  fechado).
+
+Limite: até **5 MiB**, só `.docx`.
+
+`GET /api/document-templates/{id}/gerar` — query params:
+- `tipo_pessoa` (obrigatório): `"funcionario"` ou `"estagiario"`.
+- `pessoa_id` (obrigatório): id do funcionário/estagiário.
+
+Resposta: o `.docx` gerado (`Content-Type:
+application/vnd.openxmlformats-officedocument.wordprocessingml.document`,
+`Content-Disposition: attachment`), não o envelope `{data}` de costume —
+mesmo padrão de `GET /api/funcionarios/{id}/frequencia`.
+
+Placeholders disponíveis hoje (comparação case-insensitive —
+`{{NOME}}` e `{{nome}}` são equivalentes):
+
+| Placeholder | Funcionário | Estagiário |
+|---|---|---|
+| `{{nome}}` | ✅ | ✅ |
+| `{{cpf}}` | ✅ (formatado `000.000.000-00`) | ✅ (formatado) |
+| `{{cargo}}` | ✅ | ✅ |
+| `{{setor}}` | ✅ | ✅ |
+| `{{matricula}}` | ✅ | ✅ (é o RA) |
+| `{{funcao}}` | ✅ | — |
+| `{{vinculo}}` | ✅ | — |
+| `{{curso}}` | — | ✅ |
+| `{{data_atual}}` | ✅ (data da geração, `dd/mm/aaaa`) | ✅ |
+
+Um placeholder no template sem correspondência na tabela acima (ex.:
+erro de digitação) **não vira espaço em branco** — o texto
+`{{assim_mesmo}}` continua literal no documento gerado, pra quem gerou
+perceber o problema.
+
+**Nota de segurança, decisão deliberada:** diferente da Frequência
+(que nunca inclui CPF — arquivo fica em disco fora do banco
+criptografado), aqui o CPF entra no documento gerado. Mesmo nível de
+exposição que já existia em `GET /funcionarios/{id}`/`GET
+/estagiarios/{id}` (qualquer papel autenticado já lê o CPF em texto
+claro por ali) — gerar um documento não abre acesso a nada que a pessoa
+já não tivesse.
+
 ## Estagiários
 
 Mesmíssimo padrão de Funcionários — rotas, filtros, formato de resposta e
