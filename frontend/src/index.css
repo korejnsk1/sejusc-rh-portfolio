@@ -94,18 +94,33 @@ body {
    está montado (não afeta /login nem /equipe, que são páginas soltas fora
    do layout autenticado e usam o scroll normal do documento, necessário
    em telas bem pequenas onde o conteúdo delas pode passar de 100vh).
-   overflow:hidden aqui é incondicional de propósito: não importa o motivo
-   exato (browsers calculam scrollHeight de <html> de um jeito estranho às
-   vezes, com overflow-y-auto aninhado — scrollHeight do documento fica
-   maior que a própria shell mesmo com tudo corretamente contido em
-   overflow:hidden), sem overflow próprio não tem como existir uma barra
-   de rolagem externa nem ela ser arrastada via scroll/teclado/touch —
-   elimina a classe inteira do bug (scroll duplo, "tela branca" no fim do
-   scroll externo — ver MainLayout.jsx) em vez de só mitigar sintomas
-   específicos (chaining, cor de fundo, como as tentativas anteriores). */
-html.app-shell-active,
-body.app-shell-active {
+
+   overflow:hidden sozinho (tentativa anterior) barra scroll do USUÁRIO
+   (roda do mouse, arrastar barra, teclado) mas não barra um
+   scrollIntoView()/foco programático — confirmado na prática: focar uma
+   checkbox perto do fim da lista de Setores/Servidores e o
+   window.scrollY pula de 0 pra >700 mesmo com overflow:hidden aplicado
+   (o navegador tenta garantir que o elemento focado fique visível,
+   ignorando o overflow do ancestral). É esse o gatilho de "clicar numa
+   checkbox lá embaixo faz a página pular" — não tem relação com o
+   tamanho da lista (paginada em 24 itens) nem com scroll de roda do
+   mouse (single-transaction do bug anterior).
+
+   position:fixed no body é a técnica robusta de verdade (mesma usada por
+   qualquer lib de modal/drawer): tira o body do fluxo do documento por
+   completo, então não existe extensão de scroll pra mover — nem por
+   scrollIntoView, nem por scrollTo, nem por qualquer heurística de foco
+   do navegador. overflow:hidden no html fica como reforço (evita barra
+   de rolagem residual em navegadores que ainda deixam o <html> rolar
+   separado do body). */
+html.app-shell-active {
   height: 100%;
+  overflow: hidden;
+}
+
+body.app-shell-active {
+  position: fixed;
+  inset: 0;
   overflow: hidden;
 }
 
