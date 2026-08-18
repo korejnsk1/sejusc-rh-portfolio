@@ -1,6 +1,5 @@
 import { Calendar, Search } from "lucide-react"
 import { useNavigate } from "react-router-dom"
-import { NotificationsPopover } from "./NotificationsPopover"
 import { ICON_BUTTON } from "../../styles/uiClasses"
 
 export function Header({ title, onOpenSearch }) {
@@ -28,7 +27,6 @@ export function Header({ title, onOpenSearch }) {
         <button type="button" className={ICON_BUTTON} aria-label="Calendário" onClick={() => navigate("/calendario")}>
           <Calendar size={18} />
         </button>
-        <NotificationsPopover />
       </div>
     </header>
   )
