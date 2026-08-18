@@ -95,33 +95,47 @@ body {
    do layout autenticado e usam o scroll normal do documento, necessário
    em telas bem pequenas onde o conteúdo delas pode passar de 100vh).
 
-   overflow:hidden sozinho (tentativa anterior) barra scroll do USUÁRIO
-   (roda do mouse, arrastar barra, teclado) mas não barra um
-   scrollIntoView()/foco programático — confirmado na prática: focar uma
-   checkbox perto do fim da lista de Setores/Servidores e o
-   window.scrollY pula de 0 pra >700 mesmo com overflow:hidden aplicado
-   (o navegador tenta garantir que o elemento focado fique visível,
-   ignorando o overflow do ancestral). É esse o gatilho de "clicar numa
-   checkbox lá embaixo faz a página pular" — não tem relação com o
-   tamanho da lista (paginada em 24 itens) nem com scroll de roda do
-   mouse (single-transaction do bug anterior).
+   overflow:hidden sozinho (1ª tentativa) barra scroll do USUÁRIO (roda do
+   mouse, arrastar barra, teclado) mas não barra um scrollIntoView()/foco
+   programático — confirmado na prática: focar uma checkbox perto do fim
+   da lista de Setores/Servidores e o window.scrollY pula de 0 pra >700
+   mesmo com overflow:hidden aplicado.
 
-   position:fixed no body é a técnica robusta de verdade (mesma usada por
-   qualquer lib de modal/drawer): tira o body do fluxo do documento por
-   completo, então não existe extensão de scroll pra mover — nem por
-   scrollIntoView, nem por scrollTo, nem por qualquer heurística de foco
-   do navegador. overflow:hidden no html fica como reforço (evita barra
-   de rolagem residual em navegadores que ainda deixam o <html> rolar
-   separado do body). */
+   position:fixed no body (2ª tentativa) tira o body do fluxo do
+   documento, mas não resolve sozinho: o body EM SI continua sendo uma
+   caixa com overflow próprio (scrollHeight > clientHeight — ver nota
+   abaixo sobre a causa disso), e o Chromium IGNORA DE PROPÓSITO
+   overflow:hidden quando precisa rolar até um elemento recém-focado
+   ficar visível (comportamento de acessibilidade proposital: um elemento
+   focado nunca deve ficar preso fora de vista — só overflow:hidden não
+   impede isso). Confirmado com um usuário real: clicar numa checkbox no
+   fim da lista de Setores ainda fazia o scroll "encadear" pro body
+   (scrollTop do body forçado para um valor != 0) mesmo com
+   position:fixed + overflow:hidden nos dois.
+
+   overflow:clip é a propriedade que resolve de verdade: ao contrário de
+   overflow:hidden, ela não estabelece uma "scroll region" que qualquer
+   API (scrollTo, scrollIntoView, ou a heurística de foco do navegador)
+   possa mover — o spec proíbe scroll por QUALQUER meio, inclusive
+   programático. position:fixed no body continua junto (evita o body
+   participar do fluxo do documento de qualquer jeito).
+
+   A causa do scrollHeight > clientHeight em si (o "phantom scroll") é o
+   Chromium calculando errado o scrollHeight de um ancestral quando há
+   overflow-y-auto aninhado bem fundo (<main>, Sidebar) — confirmado que
+   não é nenhum elemento vazando (os filhos diretos do body medem exatos
+   953px, batendo com o viewport). overflow:clip não corrige esse cálculo
+   errado, só torna irrelevante: não importa quanto scrollHeight o
+   Chromium ache que existe, não tem como chegar lá por scroll nenhum. */
 html.app-shell-active {
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
 }
 
 body.app-shell-active {
   position: fixed;
   inset: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 
 #root {
