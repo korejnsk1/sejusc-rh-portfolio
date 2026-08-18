@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { memo, useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
-import { Download, FileDown, Loader2, Search } from "lucide-react"
+import { Download, FileDown, Loader2, Search, X } from "lucide-react"
 import { Card } from "../components/ui/Card"
 import { Button } from "../components/ui/Button"
 import { RadioGroup } from "../components/ui/RadioGroup"
@@ -36,18 +36,50 @@ const MONTHS = [
 const CURRENT_YEAR = new Date().getFullYear()
 const YEAR_OPTIONS = [CURRENT_YEAR - 1, CURRENT_YEAR, CURRENT_YEAR + 1]
 const ZIP_LIMIT = 5
-
-// Mesmo tamanho de página usado em Funcionarios.jsx/Estagiarios.jsx. Aqui é
-// paginação client-side (os dados já vêm inteiros do /funcionarios, porque
-// a contagem por setor precisa da lista completa) — mas o motivo é o mesmo:
-// sem paginar, a tabela (centenas de linhas sem paginação) fica solta
-// dentro do <main>, que é a única área com scroll do app (MainLayout.jsx).
-// Isso deixa a página gigante e sujeita a um bug de scroll do Chromium em
-// páginas muito longas (documentado em MainLayout.jsx), causando uma
-// segunda barra de rolagem "fantasma" e saltos visuais quando o conteúdo
-// acima da tabela muda de altura (ex.: recarregar a lista de lotes ao
-// gerar frequência).
+// Mesmo tamanho de página de Funcionarios.jsx/Estagiarios.jsx. Paginação
+// aqui é client-side (os setores/funcionários já vêm inteiros do backend,
+// necessário pra contagem por setor e pra "selecionar todos" cobrir o
+// conjunto filtrado inteiro, não só a página visível) — mas o motivo de
+// paginar é o mesmo: nunca ter mais que PAGE_LIMIT linhas montadas ao
+// mesmo tempo.
 const PAGE_LIMIT = 24
+
+// Linhas memoizadas: mesmo paginado, sem isso qualquer clique num checkbox
+// recria e reconcilia TODAS as linhas da página a cada render do
+// componente pai. Antes desta reescrita, sem paginação nenhuma (500
+// linhas soltas), isso travava a aba inteira por >1,5s a cada clique. Só
+// funciona de verdade se os handlers passados como prop forem estáveis
+// (useCallback) — senão toda linha "acha" que uma prop mudou (nova
+// função) e o memo não evita nada.
+const SectorRow = memo(function SectorRow({ setorId, nome, count, checked, onToggle }) {
+  return (
+    <div className="grid grid-cols-[40px_1fr_140px] items-center gap-3 border-t border-[var(--color-border-light)] px-4 py-3 hover:bg-[var(--color-surface-alt)]">
+      <Checkbox checked={checked} onChange={() => onToggle(setorId)} ariaLabel={`Selecionar setor ${nome}`} />
+      <span className="truncate text-sm font-semibold text-[var(--color-text-h)]">{nome}</span>
+      <span className="text-sm text-[var(--color-text)]">{count}</span>
+    </div>
+  )
+})
+
+const EmployeeRow = memo(function EmployeeRow({ funcionario, checked, onToggle, isDownloading, onDownload }) {
+  return (
+    <div className="grid grid-cols-[40px_1.4fr_1fr_1fr_100px] items-center gap-3 border-t border-[var(--color-border-light)] px-4 py-3 hover:bg-[var(--color-surface-alt)]">
+      <Checkbox checked={checked} onChange={() => onToggle(funcionario.id)} ariaLabel={`Selecionar ${funcionario.nome}`} />
+      <span className="truncate text-sm font-semibold text-[var(--color-text-h)]">{funcionario.nome}</span>
+      <span className="truncate text-sm text-[var(--color-text)]">{funcionario.cargo || "—"}</span>
+      <span className="truncate text-sm text-[var(--color-text)]">{funcionario.secretaria_lotacao || "—"}</span>
+      <Button
+        variant="ghost"
+        icon={isDownloading ? Loader2 : Download}
+        disabled={isDownloading}
+        onClick={() => onDownload(funcionario)}
+        aria-label={`Baixar folha de ${funcionario.nome}`}
+      >
+        Baixar
+      </Button>
+    </div>
+  )
+})
 
 export function Frequencia() {
   const { user } = useAuth()
@@ -58,7 +90,7 @@ export function Frequencia() {
   const [month, setMonth] = useState(now.getMonth() + 1)
   const [gerarPor, setGerarPor] = useState("setores")
   const [sectorSearch, setSectorSearch] = useState("")
-  const [search, setSearch] = useState("")
+  const [employeeSearch, setEmployeeSearch] = useState("")
   const [selectedSectors, setSelectedSectors] = useState(new Set())
   const [selectedEmployees, setSelectedEmployees] = useState(new Set())
   const [sectorOffset, setSectorOffset] = useState(0)
@@ -103,20 +135,20 @@ export function Frequencia() {
   }, [lotacoes, sectorSearch])
 
   const filteredFuncionarios = useMemo(() => {
-    const term = search.trim().toLowerCase()
+    const term = employeeSearch.trim().toLowerCase()
     if (!term) return funcionarios
     return funcionarios.filter((f) => f.nome.toLowerCase().includes(term))
-  }, [funcionarios, search])
+  }, [funcionarios, employeeSearch])
 
   // Reseta a página ao mudar a busca — senão dá pra ficar numa página que
-  // não existe mais pro resultado filtrado (lista vazia na tela).
+  // não existe mais pro resultado filtrado (lista "vazia" na tela).
   useEffect(() => {
     setSectorOffset(0)
   }, [sectorSearch])
 
   useEffect(() => {
     setEmployeeOffset(0)
-  }, [search])
+  }, [employeeSearch])
 
   const sectorPage = Math.floor(sectorOffset / PAGE_LIMIT) + 1
   const sectorTotalPages = Math.max(1, Math.ceil(filteredLotacoes.length / PAGE_LIMIT))
@@ -132,33 +164,33 @@ export function Frequencia() {
     [filteredFuncionarios, employeeOffset],
   )
 
-  // "Selecionar todos" continua valendo pra todo o conjunto filtrado (todas
-  // as páginas), não só pra página visível — é o que faz sentido pra gerar
-  // frequência em lote.
+  // "Selecionar todos" vale pro conjunto filtrado inteiro (todas as
+  // páginas), não só pra página visível — faz mais sentido pro caso de uso
+  // (gerar frequência em lote pra um grupo grande, não só pra uma tela).
   const allSectorsSelected = filteredLotacoes.length > 0 && selectedSectors.size === filteredLotacoes.length
   const allEmployeesSelected = filteredFuncionarios.length > 0 && selectedEmployees.size === filteredFuncionarios.length
 
-  function toggleSector(setorId) {
+  const toggleSector = useCallback((setorId) => {
     setSelectedSectors((prev) => {
       const next = new Set(prev)
       if (next.has(setorId)) next.delete(setorId)
       else next.add(setorId)
       return next
     })
-  }
+  }, [])
 
   function toggleAllSectors() {
     setSelectedSectors(allSectorsSelected ? new Set() : new Set(filteredLotacoes.map((l) => l.setorId)))
   }
 
-  function toggleEmployee(id) {
+  const toggleEmployee = useCallback((id) => {
     setSelectedEmployees((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return next
     })
-  }
+  }, [])
 
   function toggleAllEmployees() {
     setSelectedEmployees(allEmployeesSelected ? new Set() : new Set(filteredFuncionarios.map((f) => f.id)))
@@ -233,17 +265,20 @@ export function Frequencia() {
     }
   }
 
-  async function handleDownloadFuncionario(funcionario) {
-    setDownloadingId(`f-${funcionario.id}`)
-    try {
-      const { blob, filename } = await frequenciaApi.baixarPDF(funcionario.id, { ano: year, mes: month })
-      saveBlob(blob, filename)
-    } catch (error) {
-      toast.error(error.message || "Não foi possível baixar a folha.")
-    } finally {
-      setDownloadingId(null)
-    }
-  }
+  const handleDownloadFuncionario = useCallback(
+    async (funcionario) => {
+      setDownloadingId(`f-${funcionario.id}`)
+      try {
+        const { blob, filename } = await frequenciaApi.baixarPDF(funcionario.id, { ano: year, mes: month })
+        saveBlob(blob, filename)
+      } catch (error) {
+        toast.error(error.message || "Não foi possível baixar a folha.")
+      } finally {
+        setDownloadingId(null)
+      }
+    },
+    [year, month],
+  )
 
   async function handleDownloadZip(item) {
     setDownloadingId(`z-${item.id}`)
@@ -258,6 +293,12 @@ export function Frequencia() {
   }
 
   const selectedCount = gerarPor === "setores" ? selectedSectors.size : selectedEmployees.size
+
+  function clearSelection() {
+    if (gerarPor === "setores") setSelectedSectors(new Set())
+    else setSelectedEmployees(new Set())
+  }
+
   const zipPage = Math.floor(zipOffset / ZIP_LIMIT) + 1
   const zipTotalPages = Math.max(1, Math.ceil(zipTotal / ZIP_LIMIT))
 
@@ -357,6 +398,16 @@ export function Frequencia() {
           }
           actions={
             <div className="flex items-center gap-3">
+              {selectedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={clearSelection}
+                  className="inline-flex items-center gap-1 border-0 bg-transparent p-0 text-xs font-semibold text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text-h)]"
+                >
+                  <X size={13} />
+                  Limpar seleção
+                </button>
+              )}
               <span className="text-xs font-semibold text-[var(--color-text-muted)]">
                 {selectedCount} selecionado{selectedCount === 1 ? "" : "s"}
               </span>
@@ -398,34 +449,28 @@ export function Frequencia() {
                         <span>Funcionários ativos</span>
                       </div>
                       {pagedLotacoes.map(({ setorId, nome, count }) => (
-                        <div
+                        <SectorRow
                           key={setorId}
-                          className="grid grid-cols-[40px_1fr_140px] items-center gap-3 border-t border-[var(--color-border-light)] px-4 py-3 hover:bg-[var(--color-surface-alt)]"
-                        >
-                          <Checkbox
-                            checked={selectedSectors.has(setorId)}
-                            onChange={() => toggleSector(setorId)}
-                            ariaLabel={`Selecionar setor ${nome}`}
-                          />
-                          <span className="truncate text-sm font-semibold text-[var(--color-text-h)]">{nome}</span>
-                          <span className="text-sm text-[var(--color-text)]">{count}</span>
-                        </div>
+                          setorId={setorId}
+                          nome={nome}
+                          count={count}
+                          checked={selectedSectors.has(setorId)}
+                          onToggle={toggleSector}
+                        />
                       ))}
                     </div>
 
-                    {sectorTotalPages > 1 && (
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <span className="text-xs text-[var(--color-text-muted)]">
-                          {filteredLotacoes.length} setor{filteredLotacoes.length === 1 ? "" : "es"} · página {sectorPage} de{" "}
-                          {sectorTotalPages}
-                        </span>
-                        <Pagination
-                          page={sectorPage}
-                          totalPages={sectorTotalPages}
-                          onChange={(next) => setSectorOffset((next - 1) * PAGE_LIMIT)}
-                        />
-                      </div>
-                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-xs text-[var(--color-text-muted)]">
+                        {filteredLotacoes.length} setor{filteredLotacoes.length === 1 ? "" : "es"} · página {sectorPage} de{" "}
+                        {sectorTotalPages}
+                      </span>
+                      <Pagination
+                        page={sectorPage}
+                        totalPages={sectorTotalPages}
+                        onChange={(next) => setSectorOffset((next - 1) * PAGE_LIMIT)}
+                      />
+                    </div>
                   </>
                 )}
               </div>
@@ -437,8 +482,8 @@ export function Frequencia() {
                 <input
                   type="text"
                   placeholder="Buscar por nome..."
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  value={employeeSearch}
+                  onChange={(event) => setEmployeeSearch(event.target.value)}
                   className={FIELD_INPUT}
                 />
               </div>
@@ -460,44 +505,28 @@ export function Frequencia() {
                       <span></span>
                     </div>
                     {pagedFuncionarios.map((funcionario) => (
-                      <div
+                      <EmployeeRow
                         key={funcionario.id}
-                        className="grid grid-cols-[40px_1.4fr_1fr_1fr_100px] items-center gap-3 border-t border-[var(--color-border-light)] px-4 py-3 hover:bg-[var(--color-surface-alt)]"
-                      >
-                        <Checkbox
-                          checked={selectedEmployees.has(funcionario.id)}
-                          onChange={() => toggleEmployee(funcionario.id)}
-                          ariaLabel={`Selecionar ${funcionario.nome}`}
-                        />
-                        <span className="truncate text-sm font-semibold text-[var(--color-text-h)]">{funcionario.nome}</span>
-                        <span className="truncate text-sm text-[var(--color-text)]">{funcionario.cargo || "—"}</span>
-                        <span className="truncate text-sm text-[var(--color-text)]">{funcionario.secretaria_lotacao || "—"}</span>
-                        <Button
-                          variant="ghost"
-                          icon={downloadingId === `f-${funcionario.id}` ? Loader2 : Download}
-                          disabled={downloadingId === `f-${funcionario.id}`}
-                          onClick={() => handleDownloadFuncionario(funcionario)}
-                          aria-label={`Baixar folha de ${funcionario.nome}`}
-                        >
-                          Baixar
-                        </Button>
-                      </div>
+                        funcionario={funcionario}
+                        checked={selectedEmployees.has(funcionario.id)}
+                        onToggle={toggleEmployee}
+                        isDownloading={downloadingId === `f-${funcionario.id}`}
+                        onDownload={handleDownloadFuncionario}
+                      />
                     ))}
                   </div>
 
-                  {employeeTotalPages > 1 && (
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <span className="text-xs text-[var(--color-text-muted)]">
-                        {filteredFuncionarios.length} servidor{filteredFuncionarios.length === 1 ? "" : "es"} · página{" "}
-                        {employeePage} de {employeeTotalPages}
-                      </span>
-                      <Pagination
-                        page={employeePage}
-                        totalPages={employeeTotalPages}
-                        onChange={(next) => setEmployeeOffset((next - 1) * PAGE_LIMIT)}
-                      />
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs text-[var(--color-text-muted)]">
+                      {filteredFuncionarios.length} servidor{filteredFuncionarios.length === 1 ? "" : "es"} · página{" "}
+                      {employeePage} de {employeeTotalPages}
+                    </span>
+                    <Pagination
+                      page={employeePage}
+                      totalPages={employeeTotalPages}
+                      onChange={(next) => setEmployeeOffset((next - 1) * PAGE_LIMIT)}
+                    />
+                  </div>
                 </>
               )}
             </div>
