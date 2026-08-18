@@ -78,13 +78,6 @@
   --stat-icon-bg: rgba(255, 255, 255, 0.08);
 }
 
-/* <html> precisa da mesma cor de fundo do <body>, não só de herdar via
-   propagação do canvas: em overscroll/bounce (touchpad no Windows/Mac,
-   scroll rápido demais) o navegador pode pintar a área além do fim do
-   documento com o fundo do próprio <html>, que por padrão é transparente
-   (branco). Sem isso, ficava um flash branco entre a área azul/escura do
-   app e o fim do scroll — mais visível em páginas longas como a de
-   Frequência (tabela de servidores sem paginação, lista comprida). */
 html {
   background-color: var(--color-bg);
 }
@@ -93,6 +86,27 @@ body {
   font-family: var(--font-sans);
   background-color: var(--color-bg);
   color: var(--color-text);
+}
+
+/* A área logada (MainLayout.jsx) é uma shell de altura fixa (100svh) onde
+   só o <main> interno deve rolar (overflow-y-auto) — nunca o documento.
+   .app-shell-active é ligada/desligada por MainLayout.jsx só enquanto ele
+   está montado (não afeta /login nem /equipe, que são páginas soltas fora
+   do layout autenticado e usam o scroll normal do documento, necessário
+   em telas bem pequenas onde o conteúdo delas pode passar de 100vh).
+   overflow:hidden aqui é incondicional de propósito: não importa o motivo
+   exato (browsers calculam scrollHeight de <html> de um jeito estranho às
+   vezes, com overflow-y-auto aninhado — scrollHeight do documento fica
+   maior que a própria shell mesmo com tudo corretamente contido em
+   overflow:hidden), sem overflow próprio não tem como existir uma barra
+   de rolagem externa nem ela ser arrastada via scroll/teclado/touch —
+   elimina a classe inteira do bug (scroll duplo, "tela branca" no fim do
+   scroll externo — ver MainLayout.jsx) em vez de só mitigar sintomas
+   específicos (chaining, cor de fundo, como as tentativas anteriores). */
+html.app-shell-active,
+body.app-shell-active {
+  height: 100%;
+  overflow: hidden;
 }
 
 #root {

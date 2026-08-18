@@ -36,6 +36,18 @@ export function MainLayout() {
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [])
 
+  // Trava html/body pra nunca rolarem (ver index.css) enquanto a área
+  // logada estiver montada — só enquanto isso, porque /login e /equipe
+  // ficam fora do MainLayout e precisam do scroll normal do documento.
+  useEffect(() => {
+    document.documentElement.classList.add("app-shell-active")
+    document.body.classList.add("app-shell-active")
+    return () => {
+      document.documentElement.classList.remove("app-shell-active")
+      document.body.classList.remove("app-shell-active")
+    }
+  }, [])
+
   return (
     <div className="flex h-svh w-full overflow-hidden bg-[var(--color-bg)]">
       <Sidebar />
