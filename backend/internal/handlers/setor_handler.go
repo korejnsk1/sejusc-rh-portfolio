@@ -44,7 +44,8 @@ func (h *SetorHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 type criarSetorRequest struct {
-	Nome string `json:"nome"`
+	Nome       string `json:"nome"`
+	SetorPaiID *int64 `json:"setor_pai_id,omitempty"`
 }
 
 func (h *SetorHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -57,8 +58,11 @@ func (h *SetorHandler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "nome é obrigatório")
 		return
 	}
+	if _, ok := resolverSetorAtivo(r.Context(), w, r, h.repo, req.SetorPaiID); !ok {
+		return
+	}
 
-	id, err := h.repo.Create(r.Context(), req.Nome)
+	id, err := h.repo.Create(r.Context(), req.Nome, req.SetorPaiID)
 	if errors.Is(err, repository.ErrDuplicate) {
 		response.Error(w, http.StatusConflict, "já existe um setor com esse nome")
 		return
@@ -72,8 +76,9 @@ func (h *SetorHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 type atualizarSetorRequest struct {
-	Nome  string `json:"nome"`
-	Ativo bool   `json:"ativo"`
+	Nome       string `json:"nome"`
+	Ativo      bool   `json:"ativo"`
+	SetorPaiID *int64 `json:"setor_pai_id,omitempty"`
 }
 
 // Update substitui nome/ativo por completo (mesmo padrão de
@@ -96,8 +101,15 @@ func (h *SetorHandler) Update(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "nome é obrigatório")
 		return
 	}
+	if req.SetorPaiID != nil && *req.SetorPaiID == id {
+		response.Error(w, http.StatusBadRequest, "um setor não pode ser pai de si mesmo")
+		return
+	}
+	if _, ok := resolverSetorAtivo(r.Context(), w, r, h.repo, req.SetorPaiID); !ok {
+		return
+	}
 
-	err = h.repo.Update(r.Context(), id, req.Nome, req.Ativo)
+	err = h.repo.Update(r.Context(), id, req.Nome, req.Ativo, req.SetorPaiID)
 	switch {
 	case errors.Is(err, repository.ErrNotFound):
 		response.Error(w, http.StatusNotFound, "setor não encontrado")

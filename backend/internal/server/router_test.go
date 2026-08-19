@@ -34,12 +34,13 @@ import (
 // testes (pra criar dados de fixture sem passar pela API HTTP quando não
 // é isso que o teste em questão está verificando).
 type testApp struct {
-	router       http.Handler
-	cfg          *config.Config
-	usuarios     *repository.UsuarioRepository
-	funcionarios *repository.FuncionarioRepository
-	estagiarios  *repository.EstagiarioRepository
-	setores      *repository.SetorRepository
+	router        http.Handler
+	cfg           *config.Config
+	usuarios      *repository.UsuarioRepository
+	funcionarios  *repository.FuncionarioRepository
+	estagiarios   *repository.EstagiarioRepository
+	setores       *repository.SetorRepository
+	beneficiarios *repository.BeneficiarioRepository
 }
 
 // newTestApp monta a app de teste com rate limit generoso (não deveria
@@ -73,6 +74,7 @@ func newTestAppComRateLimit(t *testing.T, requestsPerMinute, burst int) *testApp
 	arquivoZipRepo := repository.NewArquivoZipRepository(db)
 	dashboardRepo := repository.NewDashboardRepository(db)
 	documentoRepo := repository.NewDocumentoRepository(db)
+	documentTemplateRepo := repository.NewDocumentTemplateRepository(db)
 	buscaRepo := repository.NewBuscaRepository(db)
 
 	storage := frequencia.NewStorage(t.TempDir())
@@ -105,15 +107,16 @@ func newTestAppComRateLimit(t *testing.T, requestsPerMinute, burst int) *testApp
 			arquivoPDFRepo, arquivoPDFEstagiarioRepo, arquivoZipRepo,
 			setorRepo, storage, auditLogger,
 		),
-		Dashboard: handlers.NewDashboardHandler(dashboardRepo),
-		Documento: handlers.NewDocumentoHandler(documentoRepo, funcionarioRepo, estagiarioRepo, documentoStorage, auditLogger),
-		Busca:     handlers.NewBuscaHandler(buscaRepo),
+		Dashboard:        handlers.NewDashboardHandler(dashboardRepo),
+		Documento:        handlers.NewDocumentoHandler(documentoRepo, funcionarioRepo, estagiarioRepo, documentoStorage, auditLogger),
+		DocumentTemplate: handlers.NewDocumentTemplateHandler(documentTemplateRepo, funcionarioRepo, estagiarioRepo, beneficiarioRepo, setorRepo, auditLogger),
+		Busca:            handlers.NewBuscaHandler(buscaRepo),
 	}
 
 	return &testApp{
 		router: NewRouter(deps), cfg: cfg,
 		usuarios: usuarioRepo, funcionarios: funcionarioRepo, estagiarios: estagiarioRepo,
-		setores: setorRepo,
+		setores: setorRepo, beneficiarios: beneficiarioRepo,
 	}
 }
 

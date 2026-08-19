@@ -5,6 +5,7 @@ import {
   Calendar,
   CalendarCheck,
   ChevronDown,
+  FileText,
   GraduationCap,
   History,
   KeyRound,
@@ -41,6 +42,7 @@ const NAV_ITEMS = [
 const ADMIN_ITEMS = [
   { to: "/administracao/usuarios", label: "Gerenciamento de Usuários", icon: UserCog },
   { to: "/administracao/setores", label: "Setores", icon: Building2 },
+  { to: "/administracao/templates", label: "Templates de Documento", icon: FileText },
   { to: "/administracao/senhas", label: "Redefinições de Senha", icon: KeyRound },
   { to: "/administracao/auditoria", label: "Auditoria", icon: ShieldCheck },
   { to: "/administracao/configuracoes", label: "Configuração", icon: Settings },

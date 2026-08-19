@@ -39,8 +39,15 @@ const funcionarioColumns = `
 	funcionarios.pis_enc, funcionarios.titulo_eleitor_enc,
 	funcionarios.endereco_enc, funcionarios.telefone_enc, funcionarios.contato_emergencia_enc,
 	funcionarios.nome_pai_enc, funcionarios.nome_mae_enc,
-	funcionarios.vencimento_salario_enc, funcionarios.data_nascimento, funcionarios.sexo, funcionarios.estado_civil,
+	funcionarios.vencimento_salario_enc, funcionarios.zona_secao_enc, funcionarios.carteira_profissional_enc,
+	funcionarios.data_nascimento, funcionarios.sexo, funcionarios.estado_civil,
+	funcionarios.naturalidade, funcionarios.nacionalidade, funcionarios.raca,
+	funcionarios.tipo_sanguineo, funcionarios.servico_militar,
+	funcionarios.pdc, funcionarios.pdc_tipo, funcionarios.grau_instrucao,
 	funcionarios.data_admissao, funcionarios.cadastrado_por,
+	funcionarios.data_nomeacao, funcionarios.data_posse, funcionarios.data_publicacao,
+	funcionarios.doe_nomeacao, funcionarios.inicio_atividades, funcionarios.descanso_semanal,
+	funcionarios.data_desligamento, funcionarios.doe_desligamento,
 	funcionarios.created_at, funcionarios.updated_at, funcionarios.deleted_at
 `
 
@@ -156,14 +163,24 @@ func (r *FuncionarioRepository) Create(ctx context.Context, f *models.Funcionari
 			horario_entrada, horario_saida, carga_horaria,
 			cpf_enc, cpf_hash, rg_enc, orgao_emissor_enc, pis_enc, titulo_eleitor_enc,
 			endereco_enc, telefone_enc, contato_emergencia_enc, nome_pai_enc, nome_mae_enc,
-			vencimento_salario_enc, data_nascimento, sexo, estado_civil,
-			data_admissao, cadastrado_por
+			vencimento_salario_enc, zona_secao_enc, carteira_profissional_enc,
+			data_nascimento, sexo, estado_civil,
+			naturalidade, nacionalidade, raca, tipo_sanguineo, servico_militar,
+			pdc, pdc_tipo, grau_instrucao,
+			data_admissao, cadastrado_por,
+			data_nomeacao, data_posse, data_publicacao, doe_nomeacao, inicio_atividades, descanso_semanal,
+			data_desligamento, doe_desligamento
 		) VALUES (
 			?, ?, ?, ?, ?, ?, ?,
 			?, ?, ?,
 			?, ?, ?, ?, ?, ?,
 			?, ?, ?, ?, ?,
-			?, ?, ?, ?,
+			?, ?, ?,
+			?, ?, ?,
+			?, ?, ?, ?, ?,
+			?, ?, ?,
+			?, ?,
+			?, ?, ?, ?, ?, ?,
 			?, ?
 		)
 	`,
@@ -171,8 +188,13 @@ func (r *FuncionarioRepository) Create(ctx context.Context, f *models.Funcionari
 		f.HorarioEntrada, f.HorarioSaida, f.CargaHoraria,
 		nullableStr(enc.cpf), nullableStr(hash.cpf), nullableStr(enc.rg), nullableStr(enc.orgaoEmissor), nullableStr(enc.pis), nullableStr(enc.tituloEleitor),
 		nullableStr(enc.endereco), nullableStr(enc.telefone), nullableStr(enc.contatoEmergencia), nullableStr(enc.nomePai), nullableStr(enc.nomeMae),
-		nullableStr(enc.vencimentoSalario), f.DataNascimento, f.Sexo, f.EstadoCivil,
+		nullableStr(enc.vencimentoSalario), nullableStr(enc.zonaSecao), nullableStr(enc.carteiraProfissional),
+		f.DataNascimento, f.Sexo, f.EstadoCivil,
+		f.Naturalidade, f.Nacionalidade, f.Raca, f.TipoSanguineo, f.ServicoMilitar,
+		f.PCD, f.PCDTipo, f.GrauInstrucao,
 		f.DataAdmissao, f.CadastradoPor,
+		f.DataNomeacao, f.DataPosse, f.DataPublicacao, f.DOENomeacao, f.InicioAtividades, f.DescansoSemanal,
+		f.DataDesligamento, f.DOEDesligamento,
 	)
 	if err != nil {
 		if errors.Is(mysqlDuplicateKey(err), ErrDuplicate) {
@@ -199,16 +221,26 @@ func (r *FuncionarioRepository) Update(ctx context.Context, id int64, f *models.
 			horario_entrada = ?, horario_saida = ?, carga_horaria = ?,
 			cpf_enc = ?, cpf_hash = ?, rg_enc = ?, orgao_emissor_enc = ?, pis_enc = ?, titulo_eleitor_enc = ?,
 			endereco_enc = ?, telefone_enc = ?, contato_emergencia_enc = ?, nome_pai_enc = ?, nome_mae_enc = ?,
-			vencimento_salario_enc = ?, data_nascimento = ?, sexo = ?, estado_civil = ?,
-			data_admissao = ?
+			vencimento_salario_enc = ?, zona_secao_enc = ?, carteira_profissional_enc = ?,
+			data_nascimento = ?, sexo = ?, estado_civil = ?,
+			naturalidade = ?, nacionalidade = ?, raca = ?, tipo_sanguineo = ?, servico_militar = ?,
+			pdc = ?, pdc_tipo = ?, grau_instrucao = ?,
+			data_admissao = ?,
+			data_nomeacao = ?, data_posse = ?, data_publicacao = ?, doe_nomeacao = ?, inicio_atividades = ?, descanso_semanal = ?,
+			data_desligamento = ?, doe_desligamento = ?
 		WHERE id = ? AND deleted_at IS NULL
 	`,
 		f.Nome, f.Matricula, f.Vinculo, f.Cargo, f.Funcao, f.SetorID, f.Status,
 		f.HorarioEntrada, f.HorarioSaida, f.CargaHoraria,
 		nullableStr(enc.cpf), nullableStr(hash.cpf), nullableStr(enc.rg), nullableStr(enc.orgaoEmissor), nullableStr(enc.pis), nullableStr(enc.tituloEleitor),
 		nullableStr(enc.endereco), nullableStr(enc.telefone), nullableStr(enc.contatoEmergencia), nullableStr(enc.nomePai), nullableStr(enc.nomeMae),
-		nullableStr(enc.vencimentoSalario), f.DataNascimento, f.Sexo, f.EstadoCivil,
-		f.DataAdmissao, id,
+		nullableStr(enc.vencimentoSalario), nullableStr(enc.zonaSecao), nullableStr(enc.carteiraProfissional),
+		f.DataNascimento, f.Sexo, f.EstadoCivil,
+		f.Naturalidade, f.Nacionalidade, f.Raca, f.TipoSanguineo, f.ServicoMilitar,
+		f.PCD, f.PCDTipo, f.GrauInstrucao,
+		f.DataAdmissao,
+		f.DataNomeacao, f.DataPosse, f.DataPublicacao, f.DOENomeacao, f.InicioAtividades, f.DescansoSemanal,
+		f.DataDesligamento, f.DOEDesligamento, id,
 	)
 	if err != nil {
 		if errors.Is(mysqlDuplicateKey(err), ErrDuplicate) {
@@ -259,6 +291,7 @@ type encryptedFields struct {
 	cpf, rg, orgaoEmissor, pis, tituloEleitor string
 	endereco, telefone, contatoEmergencia     string
 	nomePai, nomeMae, vencimentoSalario       string
+	zonaSecao, carteiraProfissional           string
 }
 
 type hashFields struct {
@@ -284,6 +317,8 @@ func (r *FuncionarioRepository) encryptFields(f *models.Funcionario) (encryptedF
 		{&f.NomePai, &enc.nomePai},
 		{&f.NomeMae, &enc.nomeMae},
 		{&f.VencimentoSalario, &enc.vencimentoSalario},
+		{&f.ZonaSecao, &enc.zonaSecao},
+		{&f.CarteiraProfissional, &enc.carteiraProfissional},
 	}
 	for _, p := range plain {
 		*p.dst, err = r.enc.Encrypt(*p.src)
@@ -342,37 +377,63 @@ func (r *FuncionarioRepository) decrypt(row models.FuncionarioRow) (*models.Func
 	if err != nil {
 		return nil, err
 	}
+	zonaSecao, err := dec(row.ZonaSecaoEnc)
+	if err != nil {
+		return nil, err
+	}
+	carteiraProfissional, err := dec(row.CarteiraProfissionalEnc)
+	if err != nil {
+		return nil, err
+	}
 
 	return &models.Funcionario{
-		ID:                row.ID,
-		Nome:              row.Nome,
-		Matricula:         row.Matricula,
-		Vinculo:           row.Vinculo,
-		Cargo:             row.Cargo,
-		Funcao:            row.Funcao,
-		SetorID:           row.SetorID,
-		SecretariaLotacao: row.SetorNome,
-		Status:            row.Status,
-		HorarioEntrada:    row.HorarioEntrada,
-		HorarioSaida:      row.HorarioSaida,
-		CargaHoraria:      row.CargaHoraria,
-		CPF:               cpf,
-		RG:                rg,
-		OrgaoEmissor:      orgaoEmissor,
-		PIS:               pis,
-		TituloEleitor:     tituloEleitor,
-		Endereco:          endereco,
-		Telefone:          telefone,
-		ContatoEmergencia: contatoEmergencia,
-		NomePai:           nomePai,
-		NomeMae:           nomeMae,
-		VencimentoSalario: vencimentoSalario,
-		DataNascimento:    row.DataNascimento,
-		Sexo:              row.Sexo,
-		EstadoCivil:       row.EstadoCivil,
-		DataAdmissao:      row.DataAdmissao,
-		CadastradoPor:     row.CadastradoPor,
-		CreatedAt:         row.CreatedAt,
-		UpdatedAt:         row.UpdatedAt,
+		ID:                   row.ID,
+		Nome:                 row.Nome,
+		Matricula:            row.Matricula,
+		Vinculo:              row.Vinculo,
+		Cargo:                row.Cargo,
+		Funcao:               row.Funcao,
+		SetorID:              row.SetorID,
+		SecretariaLotacao:    row.SetorNome,
+		Status:               row.Status,
+		HorarioEntrada:       row.HorarioEntrada,
+		HorarioSaida:         row.HorarioSaida,
+		CargaHoraria:         row.CargaHoraria,
+		CPF:                  cpf,
+		RG:                   rg,
+		OrgaoEmissor:         orgaoEmissor,
+		PIS:                  pis,
+		TituloEleitor:        tituloEleitor,
+		Endereco:             endereco,
+		Telefone:             telefone,
+		ContatoEmergencia:    contatoEmergencia,
+		NomePai:              nomePai,
+		NomeMae:              nomeMae,
+		VencimentoSalario:    vencimentoSalario,
+		ZonaSecao:            zonaSecao,
+		CarteiraProfissional: carteiraProfissional,
+		DataNascimento:       row.DataNascimento,
+		Sexo:                 row.Sexo,
+		EstadoCivil:          row.EstadoCivil,
+		Naturalidade:         row.Naturalidade,
+		Nacionalidade:        row.Nacionalidade,
+		Raca:                 row.Raca,
+		TipoSanguineo:        row.TipoSanguineo,
+		ServicoMilitar:       row.ServicoMilitar,
+		PCD:                  row.PCD,
+		PCDTipo:              row.PCDTipo,
+		GrauInstrucao:        row.GrauInstrucao,
+		DataAdmissao:         row.DataAdmissao,
+		CadastradoPor:        row.CadastradoPor,
+		DataNomeacao:         row.DataNomeacao,
+		DataPosse:            row.DataPosse,
+		DataPublicacao:       row.DataPublicacao,
+		DOENomeacao:          row.DOENomeacao,
+		InicioAtividades:     row.InicioAtividades,
+		DescansoSemanal:      row.DescansoSemanal,
+		DataDesligamento:     row.DataDesligamento,
+		DOEDesligamento:      row.DOEDesligamento,
+		CreatedAt:            row.CreatedAt,
+		UpdatedAt:            row.UpdatedAt,
 	}, nil
 }

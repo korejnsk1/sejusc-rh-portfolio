@@ -44,13 +44,54 @@ type Funcionario struct {
 	NomePai           string `json:"nome_pai,omitempty"`
 	NomeMae           string `json:"nome_mae,omitempty"`
 	VencimentoSalario string `json:"vencimento_salario,omitempty"`
+	// ZonaSecao/CarteiraProfissional: colunas que já existiam na tabela
+	// desde a migration inicial (zona_secao_enc/carteira_profissional_enc)
+	// mas nunca tinham sido mapeadas pro Go — mesmo achado já feito antes
+	// pra outros campos (ver histórico do item 6 no BACKLOG.md). Motivado
+	// pela Ficha Funcional real (18/08/2026), que exige os dois.
+	ZonaSecao            string `json:"zona_secao,omitempty"`
+	CarteiraProfissional string `json:"carteira_profissional,omitempty"`
 
 	DataNascimento *Date   `json:"data_nascimento,omitempty"`
 	Sexo           *string `json:"sexo,omitempty"`
 	EstadoCivil    *string `json:"estado_civil,omitempty"`
+	// Naturalidade/Nacionalidade/Raca/TipoSanguineo/ServicoMilitar: mesmo
+	// achado — colunas existentes, nunca mapeadas. Não são campos
+	// sensíveis o bastante pra justificar criptografia (mesmo padrão de
+	// Sexo/EstadoCivil acima, que também ficam em claro).
+	Naturalidade   *string `json:"naturalidade,omitempty"`
+	Nacionalidade  *string `json:"nacionalidade,omitempty"`
+	Raca           *string `json:"raca,omitempty"`
+	TipoSanguineo  *string `json:"tipo_sanguineo,omitempty"`
+	ServicoMilitar *string `json:"servico_militar,omitempty"`
+
+	// PCD (pessoa com deficiência) — mesmo achado, existia como `pdc`/
+	// `pdc_tipo` desde a migration inicial.
+	PCD     bool    `json:"pcd"`
+	PCDTipo *string `json:"pcd_tipo,omitempty"`
+
+	// GrauInstrucao é campo NOVO de verdade (não um gap de mapeamento) —
+	// não existia nem no schema herdado do V3. Lista fechada (decisão do
+	// usuário, `migrations/000007_ficha_funcional`), validada em
+	// internal/validate.
+	GrauInstrucao *string `json:"grau_instrucao,omitempty"`
 
 	DataAdmissao  *Date  `json:"data_admissao,omitempty"`
 	CadastradoPor *int64 `json:"cadastrado_por,omitempty"`
+
+	// Datas/atos do ato de nomeação — mesmo achado de mapeamento faltando,
+	// só relevantes pra quem tem vínculo comissionado, mas mantidos como
+	// campos livres (não travados por vinculo) igual ao resto do
+	// cadastro.
+	DataNomeacao     *Date   `json:"data_nomeacao,omitempty"`
+	DataPosse        *Date   `json:"data_posse,omitempty"`
+	DataPublicacao   *Date   `json:"data_publicacao,omitempty"`
+	DOENomeacao      *string `json:"doe_nomeacao,omitempty"`
+	InicioAtividades *Date   `json:"inicio_atividades,omitempty"` // "DATA DE EXERCÍCIO" na Ficha Funcional
+	DescansoSemanal  *string `json:"descanso_semanal,omitempty"`
+
+	DataDesligamento *Date   `json:"data_desligamento,omitempty"`
+	DOEDesligamento  *string `json:"doe_desligamento,omitempty"`
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -85,25 +126,47 @@ type FuncionarioRow struct {
 	HorarioSaida   *string `db:"horario_saida"`
 	CargaHoraria   *string `db:"carga_horaria"`
 
-	CPFEnc               *string `db:"cpf_enc"`
-	CPFHash              *string `db:"cpf_hash"`
-	RGEnc                *string `db:"rg_enc"`
-	OrgaoEmissorEnc      *string `db:"orgao_emissor_enc"`
-	PISEnc               *string `db:"pis_enc"`
-	TituloEleitorEnc     *string `db:"titulo_eleitor_enc"`
-	EnderecoEnc          *string `db:"endereco_enc"`
-	TelefoneEnc          *string `db:"telefone_enc"`
-	ContatoEmergenciaEnc *string `db:"contato_emergencia_enc"`
-	NomePaiEnc           *string `db:"nome_pai_enc"`
-	NomeMaeEnc           *string `db:"nome_mae_enc"`
-	VencimentoSalarioEnc *string `db:"vencimento_salario_enc"`
+	CPFEnc                  *string `db:"cpf_enc"`
+	CPFHash                 *string `db:"cpf_hash"`
+	RGEnc                   *string `db:"rg_enc"`
+	OrgaoEmissorEnc         *string `db:"orgao_emissor_enc"`
+	PISEnc                  *string `db:"pis_enc"`
+	TituloEleitorEnc        *string `db:"titulo_eleitor_enc"`
+	EnderecoEnc             *string `db:"endereco_enc"`
+	TelefoneEnc             *string `db:"telefone_enc"`
+	ContatoEmergenciaEnc    *string `db:"contato_emergencia_enc"`
+	NomePaiEnc              *string `db:"nome_pai_enc"`
+	NomeMaeEnc              *string `db:"nome_mae_enc"`
+	VencimentoSalarioEnc    *string `db:"vencimento_salario_enc"`
+	ZonaSecaoEnc            *string `db:"zona_secao_enc"`
+	CarteiraProfissionalEnc *string `db:"carteira_profissional_enc"`
 
 	DataNascimento *Date   `db:"data_nascimento"`
 	Sexo           *string `db:"sexo"`
 	EstadoCivil    *string `db:"estado_civil"`
+	Naturalidade   *string `db:"naturalidade"`
+	Nacionalidade  *string `db:"nacionalidade"`
+	Raca           *string `db:"raca"`
+	TipoSanguineo  *string `db:"tipo_sanguineo"`
+	ServicoMilitar *string `db:"servico_militar"`
+
+	PCD     bool    `db:"pdc"`
+	PCDTipo *string `db:"pdc_tipo"`
+
+	GrauInstrucao *string `db:"grau_instrucao"`
 
 	DataAdmissao  *Date  `db:"data_admissao"`
 	CadastradoPor *int64 `db:"cadastrado_por"`
+
+	DataNomeacao     *Date   `db:"data_nomeacao"`
+	DataPosse        *Date   `db:"data_posse"`
+	DataPublicacao   *Date   `db:"data_publicacao"`
+	DOENomeacao      *string `db:"doe_nomeacao"`
+	InicioAtividades *Date   `db:"inicio_atividades"`
+	DescansoSemanal  *string `db:"descanso_semanal"`
+
+	DataDesligamento *Date   `db:"data_desligamento"`
+	DOEDesligamento  *string `db:"doe_desligamento"`
 
 	CreatedAt time.Time  `db:"created_at"`
 	UpdatedAt time.Time  `db:"updated_at"`

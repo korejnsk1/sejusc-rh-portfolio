@@ -11,7 +11,7 @@ func TestSetorRepository_CreateAndFindByID(t *testing.T) {
 	repo := NewSetorRepository(db)
 	ctx := context.Background()
 
-	id, err := repo.Create(ctx, "GTI")
+	id, err := repo.Create(ctx, "GTI", nil)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -45,10 +45,10 @@ func TestSetorRepository_Create_NomeDuplicadoFalha(t *testing.T) {
 	repo := NewSetorRepository(db)
 	ctx := context.Background()
 
-	if _, err := repo.Create(ctx, "SEAI"); err != nil {
+	if _, err := repo.Create(ctx, "SEAI", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.Create(ctx, "SEAI"); !errors.Is(err, ErrDuplicate) {
+	if _, err := repo.Create(ctx, "SEAI", nil); !errors.Is(err, ErrDuplicate) {
 		t.Errorf("Create com nome duplicado: err = %v, want ErrDuplicate", err)
 	}
 }
@@ -58,15 +58,15 @@ func TestSetorRepository_List_FiltroAtivo(t *testing.T) {
 	repo := NewSetorRepository(db)
 	ctx := context.Background()
 
-	idAtivo, err := repo.Create(ctx, "Ativo")
+	idAtivo, err := repo.Create(ctx, "Ativo", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	idInativo, err := repo.Create(ctx, "Inativo")
+	idInativo, err := repo.Create(ctx, "Inativo", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Update(ctx, idInativo, "Inativo", false); err != nil {
+	if err := repo.Update(ctx, idInativo, "Inativo", false, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -107,7 +107,7 @@ func TestSetorRepository_Update_NaoEncontrado(t *testing.T) {
 	db, _, _ := setupTestDB(t)
 	repo := NewSetorRepository(db)
 
-	if err := repo.Update(context.Background(), 999999, "Fantasma", true); !errors.Is(err, ErrNotFound) {
+	if err := repo.Update(context.Background(), 999999, "Fantasma", true, nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Update em id inexistente: err = %v, want ErrNotFound", err)
 	}
 }
@@ -117,15 +117,15 @@ func TestSetorRepository_Update_NomeDuplicadoFalha(t *testing.T) {
 	repo := NewSetorRepository(db)
 	ctx := context.Background()
 
-	if _, err := repo.Create(ctx, "SEAI"); err != nil {
+	if _, err := repo.Create(ctx, "SEAI", nil); err != nil {
 		t.Fatal(err)
 	}
-	idOutro, err := repo.Create(ctx, "SECEX")
+	idOutro, err := repo.Create(ctx, "SECEX", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if err := repo.Update(ctx, idOutro, "SEAI", true); !errors.Is(err, ErrDuplicate) {
+	if err := repo.Update(ctx, idOutro, "SEAI", true, nil); !errors.Is(err, ErrDuplicate) {
 		t.Errorf("Update pra um nome já usado por outro setor: err = %v, want ErrDuplicate", err)
 	}
 }

@@ -17,21 +17,22 @@ import (
 
 // Dependencies agrupa tudo que o router precisa para registrar as rotas.
 type Dependencies struct {
-	Config         *config.Config
-	Health         *handlers.HealthHandler
-	Auth           *handlers.AuthHandler
-	Usuario        *handlers.UsuarioHandler
-	Funcionario    *handlers.FuncionarioHandler
-	FuncionarioSub *handlers.FuncionarioSubrecursosHandler
-	Estagiario     *handlers.EstagiarioHandler
-	AuditLog       *handlers.AuditLogHandler
-	Feriado        *handlers.FeriadoHandler
-	Setor          *handlers.SetorHandler
-	Frequencia     *handlers.FrequenciaHandler
-	Dashboard      *handlers.DashboardHandler
-	Documento      *handlers.DocumentoHandler
-	Busca          *handlers.BuscaHandler
-	Configuracao   *handlers.ConfiguracaoHandler
+	Config           *config.Config
+	Health           *handlers.HealthHandler
+	Auth             *handlers.AuthHandler
+	Usuario          *handlers.UsuarioHandler
+	Funcionario      *handlers.FuncionarioHandler
+	FuncionarioSub   *handlers.FuncionarioSubrecursosHandler
+	Estagiario       *handlers.EstagiarioHandler
+	AuditLog         *handlers.AuditLogHandler
+	Feriado          *handlers.FeriadoHandler
+	Setor            *handlers.SetorHandler
+	Frequencia       *handlers.FrequenciaHandler
+	Dashboard        *handlers.DashboardHandler
+	Documento        *handlers.DocumentoHandler
+	DocumentTemplate *handlers.DocumentTemplateHandler
+	Busca            *handlers.BuscaHandler
+	Configuracao     *handlers.ConfiguracaoHandler
 }
 
 func NewRouter(d Dependencies) http.Handler {
@@ -193,6 +194,24 @@ func NewRouter(d Dependencies) http.Handler {
 					r.Put("/{id}/arquivar", d.Documento.Arquivar)
 					r.Put("/{id}/reativar", d.Documento.Reativar)
 					r.Delete("/{id}", d.Documento.Delete)
+				})
+			})
+
+			// Templates de documento (declaração/atestado/ofício, .docx
+			// com placeholders {{campo}} — ver internal/doctemplate):
+			// listar é leitura livre, upload/exclusão só admin/rh. Gerar
+			// um documento a partir de um template também é leitura
+			// livre — não persiste nada, só lê dado que um usuário
+			// autenticado qualquer já pode ler via GET
+			// /funcionarios/{id} ou /estagiarios/{id} (CPF incluso,
+			// mesmo nível de exposição).
+			r.Route("/document-templates", func(r chi.Router) {
+				r.Get("/", d.DocumentTemplate.List)
+				r.Get("/{id}/gerar", d.DocumentTemplate.Gerar)
+				r.Group(func(r chi.Router) {
+					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
+					r.Post("/", d.DocumentTemplate.Upload)
+					r.Delete("/{id}", d.DocumentTemplate.Delete)
 				})
 			})
 

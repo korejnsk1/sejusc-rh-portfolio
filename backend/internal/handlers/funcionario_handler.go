@@ -227,7 +227,26 @@ func validateFuncionario(f *models.Funcionario) (string, bool) {
 	if f.CPF != "" && !validate.CPF(f.CPF) {
 		return "CPF inválido", false
 	}
+	if f.GrauInstrucao != nil && *f.GrauInstrucao != "" && !validFuncionarioGrauInstrucao(*f.GrauInstrucao) {
+		return "grau de instrução inválido", false
+	}
 	return "", true
+}
+
+// validFuncionarioGrauInstrucao espelha o ENUM da coluna `grau_instrucao`
+// em funcionarios (migrations/000007_ficha_funcional) — mantenha em
+// sincronia com a migration. Campo opcional (nil é sempre válido); só
+// entra aqui quando um valor foi informado.
+func validFuncionarioGrauInstrucao(v string) bool {
+	switch v {
+	case "fundamental_incompleto", "fundamental_completo",
+		"medio_incompleto", "medio_completo",
+		"superior_incompleto", "superior_completo",
+		"pos_graduacao", "mestrado", "doutorado":
+		return true
+	default:
+		return false
+	}
 }
 
 // validFuncionarioStatus espelha o ENUM da coluna `status` em

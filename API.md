@@ -299,9 +299,27 @@ Placeholders disponíveis hoje (comparação case-insensitive —
 | `{{setor}}` | ✅ | ✅ |
 | `{{matricula}}` | ✅ | ✅ (é o RA) |
 | `{{funcao}}` | ✅ | — |
-| `{{vinculo}}` | ✅ | — |
+| `{{vinculo}}` | ✅ (rótulo: "Efetivo"/"Em Comissão") | — |
 | `{{curso}}` | — | ✅ |
 | `{{data_atual}}` | ✅ (data da geração, `dd/mm/aaaa`) | ✅ |
+
+**Só funcionário** (adicionados 18/08/2026, motivados por uma Ficha
+Funcional real trazida pelo usuário — ver BACKLOG.md item 3):
+
+| Placeholder | Origem |
+|---|---|
+| `{{endereco}}`, `{{telefone}}`, `{{rg}}`, `{{orgao_emissor}}`, `{{pis}}`, `{{titulo_eleitor}}`, `{{zona_secao}}`, `{{contato_emergencia}}`, `{{nome_pai}}`, `{{nome_mae}}`, `{{carteira_profissional}}` | campos já existentes na tabela `funcionarios`, nunca mapeados pro Go até agora |
+| `{{naturalidade}}`, `{{nacionalidade}}`, `{{raca}}`, `{{tipo_sanguineo}}`, `{{servico_militar}}` | idem |
+| `{{sexo}}` | rótulo "Masculino"/"Feminino" |
+| `{{estado_civil}}` | texto livre, como cadastrado |
+| `{{pcd}}` | "Sim"/"Não" |
+| `{{pcd_tipo}}` | texto livre |
+| `{{grau_instrucao}}` | rótulo em português (ex.: "Superior Completo") — lista fechada, ver `migrations/000007_ficha_funcional` |
+| `{{carga_horaria}}`, `{{horario_entrada}}`, `{{horario_saida}}`, `{{descanso_semanal}}` | jornada |
+| `{{data_nascimento}}`, `{{data_admissao}}`, `{{data_nomeacao}}`, `{{data_posse}}`, `{{data_publicacao}}`, `{{inicio_atividades}}`, `{{data_desligamento}}` | formatadas `dd/mm/aaaa`, vazio se não preenchido |
+| `{{doe_nomeacao}}`, `{{doe_desligamento}}` | texto livre |
+| `{{executiva_pasta}}` | **derivado**, não é campo próprio — sobe a cadeia `setor_pai_id` do setor do funcionário até achar o setor de topo e usa o nome dele (ver `SetorRepository.ResolverExecutivaPasta`); setor sem hierarquia cadastrada devolve o próprio nome |
+| `{{beneficiario1_nome}}` … `{{beneficiario5_nome}}`, `{{beneficiarioN_parentesco}}`, `{{beneficiarioN_nascimento}}` (N de 1 a 5) | os beneficiários do funcionário (mesmo endpoint de `/funcionarios/{id}/beneficiarios`), ordenados por nome; slots sem beneficiário correspondente ficam com valor vazio — nunca sobra `{{beneficiarioN_nome}}` literal por causa de "faltar" beneficiário |
 
 Um placeholder no template sem correspondência na tabela acima (ex.:
 erro de digitação) **não vira espaço em branco** — o texto

@@ -18,7 +18,7 @@ func TestFrequenciaEstagiarioHTTP_GerarBaixarZip(t *testing.T) {
 	app := newTestApp(t)
 	_, tokenRH := app.criarUsuario(t, "RH Frequência Estagiário", "MAT-RH-FREQEST", "cpf-rh-freqest", "SenhaForte@123", models.RoleRH)
 
-	setorID, err := app.setores.Create(context.Background(), "SEAI Estágio")
+	setorID, err := app.setores.Create(context.Background(), "SEAI Estágio", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestFrequenciaEstagiarioHTTP_GerarBaixarZip(t *testing.T) {
 	})
 
 	t.Run("setor sem estagiário ativo dá 404 no lote", func(t *testing.T) {
-		outroSetorID, err := app.setores.Create(context.Background(), "Setor Vazio Estágio")
+		outroSetorID, err := app.setores.Create(context.Background(), "Setor Vazio Estágio", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

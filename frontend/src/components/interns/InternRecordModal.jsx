@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react"
+import { toast } from "sonner"
 import { Modal } from "../ui/Modal"
 import { Tabs } from "../ui/Tabs"
 import { useAuth } from "../../context/AuthContext"
+import { documentTemplatesApi } from "../../lib/documentTemplatesApi"
 import { DocumentsSection } from "../documents/DocumentsSection"
+import { GerarDocumentoSection } from "../documents/GerarDocumentoSection"
 
 const STATUS_LABELS = { ativo: "Ativo", desligado: "Desligado" }
 
@@ -25,15 +28,23 @@ function fmtDate(value) {
 const TABS = [
   { value: "dados", label: "Dados" },
   { value: "documentos", label: "Documentos" },
+  { value: "gerar_documento", label: "Gerar Documento" },
 ]
 
 export function InternRecordModal({ estagiario, onClose }) {
   const { user } = useAuth()
   const canWrite = user?.role === "admin" || user?.role === "rh"
   const [tab, setTab] = useState("dados")
+  const [templates, setTemplates] = useState([])
 
   useEffect(() => {
-    if (estagiario) setTab("dados")
+    if (estagiario) {
+      setTab("dados")
+      documentTemplatesApi
+        .list()
+        .then((data) => setTemplates(data ?? []))
+        .catch((error) => toast.error(error.message || "Não foi possível carregar os templates."))
+    }
   }, [estagiario])
 
   return (
@@ -86,6 +97,10 @@ export function InternRecordModal({ estagiario, onClose }) {
             )}
 
             {tab === "documentos" && <DocumentsSection ownerId={estagiario.id} ownerType="estagiario" canWrite={canWrite} />}
+
+            {tab === "gerar_documento" && (
+              <GerarDocumentoSection templates={templates} tipoPessoa="estagiario" pessoaId={estagiario.id} />
+            )}
           </div>
         </div>
       )}

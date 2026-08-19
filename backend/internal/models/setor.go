@@ -14,9 +14,15 @@ import "time"
 // MySQL), então um DELETE físico é impossível a nível de banco enquanto
 // alguém referenciar o setor.
 type Setor struct {
-	ID        int64     `json:"id" db:"id"`
-	Nome      string    `json:"nome" db:"nome"`
-	Ativo     bool      `json:"ativo" db:"ativo"`
-	CreatedAt time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt time.Time `json:"updated_at" db:"updated_at"`
+	ID   int64  `json:"id" db:"id"`
+	Nome string `json:"nome" db:"nome"`
+	// SetorPaiID é a hierarquia organizacional (migrations/000007_ficha_funcional)
+	// — motivado pelo campo "EXECUTIVA/PASTA" da Ficha Funcional, que é a
+	// divisão de TOPO da cadeia de um setor (ex.: GTI ⊂ DEADM ⊂ SECEX —
+	// SECEX é a Executiva/Pasta). nil = setor de topo (sem pai). Ver
+	// SetorRepository.ResolverExecutivaPasta.
+	SetorPaiID *int64    `json:"setor_pai_id,omitempty" db:"setor_pai_id"`
+	Ativo      bool      `json:"ativo" db:"ativo"`
+	CreatedAt  time.Time `json:"created_at" db:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at" db:"updated_at"`
 }

@@ -15,7 +15,9 @@ import (
 // — ver migration 000005_configuracoes.
 type ConfiguracaoRepository struct{ db *sqlx.DB }
 
-func NewConfiguracaoRepository(db *sqlx.DB) *ConfiguracaoRepository { return &ConfiguracaoRepository{db: db} }
+func NewConfiguracaoRepository(db *sqlx.DB) *ConfiguracaoRepository {
+	return &ConfiguracaoRepository{db: db}
+}
 
 func (r *ConfiguracaoRepository) Get(ctx context.Context) (*models.Configuracao, error) {
 	var c models.Configuracao

@@ -7,7 +7,9 @@ import { Tabs } from "../ui/Tabs"
 import { useAuth } from "../../context/AuthContext"
 import { funcionariosApi } from "../../lib/funcionariosApi"
 import { setoresApi } from "../../lib/setoresApi"
+import { documentTemplatesApi } from "../../lib/documentTemplatesApi"
 import { DocumentsSection } from "../documents/DocumentsSection"
+import { GerarDocumentoSection } from "../documents/GerarDocumentoSection"
 import { FIELD_WRAP, FIELD_INPUT, PLACEHOLDER_TEXT } from "../../styles/uiClasses"
 
 const STATUS_LABELS = { ativo: "Ativo", ferias: "Férias", afastado: "Afastado", desligado: "Desligado" }
@@ -34,6 +36,7 @@ const TABS = [
   { value: "ferias", label: "Férias" },
   { value: "transferencias", label: "Transferências" },
   { value: "documentos", label: "Documentos" },
+  { value: "gerar_documento", label: "Gerar Documento" },
 ]
 
 export function EmployeeRecordModal({ funcionario, onClose, onChanged }) {
@@ -47,21 +50,24 @@ export function EmployeeRecordModal({ funcionario, onClose, onChanged }) {
   const [ferias, setFerias] = useState([])
   const [transferencias, setTransferencias] = useState([])
   const [setores, setSetores] = useState([])
+  const [templates, setTemplates] = useState([])
 
   const load = useCallback(async () => {
     if (!funcionario) return
     setLoading(true)
     try {
-      const [b, f, t, s] = await Promise.all([
+      const [b, f, t, s, tpl] = await Promise.all([
         funcionariosApi.beneficiarios.list(funcionario.id),
         funcionariosApi.ferias.list(funcionario.id),
         funcionariosApi.transferencias.list(funcionario.id),
         setoresApi.list(true),
+        documentTemplatesApi.list(),
       ])
       setBeneficiarios(b ?? [])
       setFerias(f ?? [])
       setTransferencias(t ?? [])
       setSetores(s ?? [])
+      setTemplates(tpl ?? [])
     } catch (error) {
       toast.error(error.message || "Não foi possível carregar a ficha completa.")
     } finally {
@@ -252,6 +258,10 @@ export function EmployeeRecordModal({ funcionario, onClose, onChanged }) {
               )}
 
               {tab === "documentos" && <DocumentsSection ownerId={current.id} ownerType="funcionario" canWrite={canWrite} />}
+
+              {tab === "gerar_documento" && (
+                <GerarDocumentoSection templates={templates} tipoPessoa="funcionario" pessoaId={current.id} />
+              )}
             </>
           )}
           </div>

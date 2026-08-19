@@ -15,7 +15,7 @@ import (
 // mais um texto livre.
 func criarSetorTeste(t *testing.T, db *sqlx.DB, nome string) int64 {
 	t.Helper()
-	id, err := NewSetorRepository(db).Create(context.Background(), nome)
+	id, err := NewSetorRepository(db).Create(context.Background(), nome, nil)
 	if err != nil {
 		t.Fatalf("criarSetorTeste(%s): %v", nome, err)
 	}

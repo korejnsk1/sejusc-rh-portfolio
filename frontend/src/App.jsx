@@ -20,6 +20,7 @@ import { PasswordResets } from "./pages/admin/PasswordResets"
 import { Auditoria } from "./pages/admin/Auditoria"
 import { Configuracoes } from "./pages/admin/Configuracoes"
 import { Setores } from "./pages/admin/Setores"
+import { Templates } from "./pages/admin/Templates"
 import { NotFound } from "./pages/NotFound"
 
 function App() {
@@ -47,6 +48,7 @@ function App() {
                       <Route path="/administracao/auditoria" element={<Auditoria />} />
                       <Route path="/administracao/configuracoes" element={<Configuracoes />} />
                       <Route path="/administracao/setores" element={<Setores />} />
+                      <Route path="/administracao/templates" element={<Templates />} />
                     </Route>
 
                     <Route path="*" element={<NotFound />} />

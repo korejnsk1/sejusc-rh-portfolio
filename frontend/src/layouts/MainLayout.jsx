@@ -14,6 +14,7 @@ const PAGE_TITLES = {
   "/historico": "Histórico",
   "/administracao/usuarios": "Gerenciamento de Usuários",
   "/administracao/setores": "Setores",
+  "/administracao/templates": "Templates de Documento",
   "/administracao/senhas": "Redefinições de Senha",
   "/administracao/auditoria": "Auditoria",
   "/administracao/configuracoes": "Configuração",

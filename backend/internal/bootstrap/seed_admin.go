@@ -33,7 +33,7 @@ func SeedInitialAdmin(ctx context.Context, repo *repository.UsuarioRepository) e
 	senha := os.Getenv("SEED_ADMIN_PASSWORD")
 	nome := os.Getenv("SEED_ADMIN_NOME")
 	cpf := os.Getenv("SEED_ADMIN_CPF")
-	
+
 	if matricula == "" || senha == "" || nome == "" || cpf == "" {
 		return nil // sem dados de seed; deixa o banco sem usuários (setup manual)
 	}

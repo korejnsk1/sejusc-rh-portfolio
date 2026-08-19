@@ -30,17 +30,24 @@ function initials(name) {
     .toUpperCase()
 }
 
-function SetorEditModal({ setor, onClose, onSuccess }) {
+function SetorEditModal({ setor, setores, onClose, onSuccess }) {
   const [nome, setNome] = useState("")
   const [ativo, setAtivo] = useState(true)
+  const [setorPaiId, setSetorPaiId] = useState("")
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
     if (setor) {
       setNome(setor.nome)
       setAtivo(setor.ativo)
+      setSetorPaiId(setor.setor_pai_id != null ? String(setor.setor_pai_id) : "")
     }
   }, [setor])
+
+  // Um setor não pode ser pai de si mesmo (o backend também recusa, ver
+  // SetorHandler.Update) — filtra da lista de opções antes de chegar a
+  // esse erro.
+  const opcoesSetorPai = (setores ?? []).filter((s) => s.id !== setor?.id)
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -50,7 +57,11 @@ function SetorEditModal({ setor, onClose, onSuccess }) {
     }
     setLoading(true)
     try {
-      await setoresApi.update(setor.id, { nome: nome.trim(), ativo })
+      await setoresApi.update(setor.id, {
+        nome: nome.trim(),
+        ativo,
+        setor_pai_id: setorPaiId === "" ? null : Number(setorPaiId),
+      })
       toast.success(`Setor ${nome.trim()} atualizado.`)
       onSuccess?.()
       onClose()
@@ -71,6 +82,23 @@ function SetorEditModal({ setor, onClose, onSuccess }) {
               <input type="text" value={nome} onChange={(event) => setNome(event.target.value)} className={FIELD_INPUT} />
             </div>
           </label>
+          <label className={FIELD_LABEL}>
+            <span>Setor pai (Executiva/Pasta)</span>
+            <div className={FIELD_WRAP}>
+              <select value={setorPaiId} onChange={(event) => setSetorPaiId(event.target.value)} className={FIELD_INPUT}>
+                <option value="">Nenhum (é um setor de topo)</option>
+                {opcoesSetorPai.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nome}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </label>
+          <p className="-mt-2 text-xs text-[var(--color-text-muted)]">
+            Usado na Ficha Funcional: o campo "Executiva/Pasta" mostra o setor no topo dessa cadeia (ex.: GTI → DEADM →
+            SECEX exibe "SECEX").
+          </p>
           <div className="flex items-center justify-between rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-3.5 py-3">
             <div className="flex flex-col">
               <span className="text-sm font-semibold text-[var(--color-text-h)]">Setor ativo</span>
@@ -380,7 +408,7 @@ export function Setores() {
         </div>
       )}
 
-      <SetorEditModal setor={editingSetor} onClose={() => setEditingSetor(null)} onSuccess={fetchSetores} />
+      <SetorEditModal setor={editingSetor} setores={setores} onClose={() => setEditingSetor(null)} onSuccess={fetchSetores} />
     </Card>
   )
 }
