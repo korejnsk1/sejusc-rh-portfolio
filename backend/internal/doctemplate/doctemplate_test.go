@@ -38,7 +38,6 @@ func montarDocx(t *testing.T, documentXML string) []byte {
 	return buf.Bytes()
 }
 
-
 func lerDocumentXML(t *testing.T, docx []byte) string {
 	t.Helper()
 	zr, err := zip.NewReader(bytes.NewReader(docx), int64(len(docx)))
