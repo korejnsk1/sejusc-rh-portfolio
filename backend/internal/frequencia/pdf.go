@@ -13,7 +13,10 @@ import (
 // timbradoJPG é o papel timbrado vertical de exemplo (troque pelo do seu órgão) (fornecido pelo usuário — ver conversa; substitui uma versão
 // mais antiga que só existia embutida num template .docx legado).
 // Embutido no binário (não lido do disco em runtime) pra não depender de
-// nenhum arquivo externo estar presente no container.
+// nenhum arquivo externo estar presente no container. É o MESMO timbrado
+// usado nos modelos oficiais atuais ("FREQUÊNCIA ... - TIMBRADO_PERÍODO
+// ELEITORAL"): logo "GOVERNO DO AMAZONAS" no topo, endereço da SEJUSC no
+// rodapé, corpo em branco.
 //
 //go:embed assets/timbrado_vertical.jpg
 var timbradoJPG []byte
@@ -50,38 +53,54 @@ func FormatarHorario(raw *string) string {
 var meses = [...]string{"", "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
 	"Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"}
 
-// corFundoEspecial é o mesmo verde claro (C5E0B4 em hex) usado no
-// template oficial do V3 pra marcar sábado/domingo/feriado/ponto
-// facultativo.
+// Cores do modelo oficial atual ("FREQUÊNCIA MENSAL - TIMBRADO_PERÍODO
+// ELEITORAL", .docx):
+//   - corTituloR/G/B  = verde-limão 99FF66 da faixa "FREQUÊNCIA MENSAL"
+//   - corCabecalhoR/G/B = verde-claro CBE0C0 das linhas de cabeçalho
+//     ("HORÁRIO", "MATUTINO/VESPERTINO", "DIA")
+//   - corFundoEspecial (C5E0B4) NÃO existe no modelo (que é um formulário
+//     em branco); é mantida do V3 pra marcar sábado/domingo/feriado/ponto
+//     facultativo/recesso nas folhas que o sistema gera já preenchidas.
 const (
-	corFundoR, corFundoG, corFundoB = 197, 224, 180
+	corTituloR, corTituloG, corTituloB          = 153, 255, 102
+	corCabecalhoR, corCabecalhoG, corCabecalhoB = 203, 224, 192
+	corFundoR, corFundoG, corFundoB             = 197, 224, 180
 
-	margemEsq, margemDir = 15.0, 15.0
+	// Margens de 7,5mm em cada lado → 195mm de área útil, igual ao modelo
+	// oficial (o V3/versão anterior usava 15mm / 180mm).
+	margemEsq, margemDir = 7.5, 7.5
+	larguraConteudo      = 210.0 - margemEsq - margemDir
+
 	// topoConteudo/baseConteudo deixam espaço pro timbrado (logo no topo,
 	// endereço/rodapé embaixo). Medido por análise de pixel do JPG
 	// (1448x2048): a área livre real vai de ~26.5mm a ~266.8mm — estas
 	// constantes ficam com ~3-5mm de folga pra dentro dessa faixa, não
 	// coladas nela. O documento inteiro (cabeçalho + tabela de até 31
-	// dias) precisa caber numa página só — ver o orçamento de altura no
-	// comentário de GerarFolhaFrequencia.
+	// dias + caixa de assinatura) precisa caber numa página só — ver o
+	// orçamento de altura no comentário de GerarFolhaFrequencia.
 	topoConteudo = 30.0
 	baseConteudo = 262.0
 )
 
 // GerarFolhaFrequencia monta o PDF individual de um funcionário para um
-// mês/ano, no layout do documento oficial usado pela SEJUSC — timbrado
-// completo, grade Matutino/Vespertino (entrada, assinatura, saída,
-// assinatura, duas vezes — reflete o intervalo de almoço), com uma linha
-// por dia do mês. Retorna os bytes do PDF prontos pra salvar em disco ou
-// servir direto numa resposta HTTP.
+// mês/ano, no layout do documento oficial atual usado pela SEJUSC
+// ("FREQUÊNCIA MENSAL - TIMBRADO_PERÍODO ELEITORAL"): timbrado completo,
+// faixa-título verde-limão, grade de informações com DEPARTAMENTO/SETOR à
+// esquerda e HORÁRIO/INTERVALO/ENTRADA/SAÍDA à direita, tabela
+// DIA × (Entrada, Assinatura, Saída, Assinatura) × (Matutino, Vespertino)
+// sob um cabeçalho "HORÁRIO", e uma caixa "ASSINATURA/CARIMBO DA CHEFIA
+// IMEDIATA" no rodapé. O modelo oficial é um formulário em branco de 30
+// linhas; aqui o sistema continua preenchendo os dias reais do mês e
+// marcando sábado/domingo/feriado/ponto facultativo — que é a função do
+// recurso. Retorna os bytes do PDF prontos pra salvar em disco ou servir
+// direto numa resposta HTTP.
 //
 // Tem que caber numa página só, mesmo em mês de 31 dias — orçamento de
 // altura dentro da faixa livre (232mm, de topoConteudo a baseConteudo):
-// cabeçalho de informações ~40mm + cabeçalho da tabela ~9mm + 31 linhas
-// de dia a 5.2mm ~161mm = ~210mm, sobrando margem pro rodapé de texto.
-// Se um dia isso não couber (ex.: fonte maior), desenharCabecalhoTabela
-// tem uma quebra de página de segurança, mas o objetivo é nunca precisar
-// dela.
+// cabeçalho de informações ~25mm + cabeçalho da tabela ~13mm + 31 linhas
+// de dia a 5.0mm = 155mm + caixa de assinatura ~22mm ≈ 215mm, sobrando
+// folga. desenharCabecalhoTabela e a caixa de assinatura têm quebra de
+// página de segurança, mas o objetivo é nunca precisar dela.
 func GerarFolhaFrequencia(info FuncionarioInfo, ano, mes int, dias []Dia) ([]byte, error) {
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetMargins(margemEsq, topoConteudo, margemDir)
@@ -95,10 +114,10 @@ func GerarFolhaFrequencia(info FuncionarioInfo, ano, mes int, dias []Dia) ([]byt
 	})
 
 	pdf.AddPage()
-	desenharCabecalhoInfo(pdf, tr, info, ano, mes, dias)
+	desenharCabecalhoInfo(pdf, tr, info, ano, mes)
 	y := desenharCabecalhoTabela(pdf, tr, pdf.GetY())
 
-	const rowH = 5.2
+	const rowH = 5.0
 	for _, dia := range dias {
 		if y+rowH > baseConteudo {
 			pdf.AddPage()
@@ -108,10 +127,7 @@ func GerarFolhaFrequencia(info FuncionarioInfo, ano, mes int, dias []Dia) ([]byt
 		y += rowH
 	}
 
-	pdf.SetY(y + 4)
-	pdf.SetX(margemEsq)
-	pdf.SetFont("Helvetica", "", 7)
-	pdf.CellFormat(0, 4, tr(fmt.Sprintf("Documento gerado em %s pelo sistema SEJUSC RH.", time.Now().Format("02/01/2006 15:04"))), "", 1, "L", false, 0, "")
+	desenharAssinaturaChefia(pdf, tr, y+3)
 
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {
@@ -120,69 +136,75 @@ func GerarFolhaFrequencia(info FuncionarioInfo, ano, mes int, dias []Dia) ([]byt
 	return buf.Bytes(), nil
 }
 
-// colunas em mm: Dia + (Entrada, Assinatura, Saída, Assinatura) x2 (Matutino, Vespertino)
-var colunasTabela = [9]float64{12, 16, 26, 16, 26, 16, 26, 16, 26} // soma = 180mm
+// colunasTabela em mm: Dia + (Entrada, Assinatura, Saída, Assinatura) × 2
+// (Matutino, Vespertino). Soma = 195mm (larguraConteudo). As colunas de
+// Assinatura são as largas (espaço pra assinar), como no modelo oficial.
+// Estagiário usa exatamente a mesma grade — o modelo atual de estagiário
+// não tem mais a coluna "Horário" por dia que a versão anterior tinha.
+var colunasTabela = [9]float64{11, 15.5, 30.5, 15.5, 30.5, 15.5, 30.5, 15.5, 30.5}
 
-func desenharCabecalhoInfo(pdf *fpdf.Fpdf, tr func(string) string, info FuncionarioInfo, ano, mes int, dias []Dia) {
+func desenharCabecalhoInfo(pdf *fpdf.Fpdf, tr func(string) string, info FuncionarioInfo, ano, mes int) {
 	pdf.SetY(topoConteudo)
 	pdf.SetX(margemEsq)
-
-	pdf.SetFillColor(76, 175, 80)
-	pdf.SetTextColor(255, 255, 255)
-	pdf.SetFont("Helvetica", "B", 10)
-	pdf.CellFormat(180, 6, tr("FREQUÊNCIA MENSAL"), "1", 1, "C", true, 0, "")
 	pdf.SetTextColor(0, 0, 0)
-	pdf.SetX(margemEsq)
 
-	const alturaLinhaInfo = 5.0
-	linha := func(pares ...[2]string) {
-		pdf.SetX(margemEsq)
-		larguraCampo := 180.0 / float64(len(pares))
-		for _, par := range pares {
-			pdf.SetFont("Helvetica", "B", 8)
-			rotuloW := larguraCampo * 0.38
-			pdf.CellFormat(rotuloW, alturaLinhaInfo, tr(par[0]), "1", 0, "L", false, 0, "")
-			pdf.SetFont("Helvetica", "", 8)
-			pdf.CellFormat(larguraCampo-rotuloW, alturaLinhaInfo, tr(par[1]), "1", 0, "L", false, 0, "")
-		}
-		pdf.Ln(alturaLinhaInfo)
-		pdf.SetX(margemEsq)
+	const h = 5.0
+
+	// Linha do título: faixa "FREQUÊNCIA MENSAL" (verde-limão, texto
+	// preto) ocupando só a esquerda; MÊS/ANO à direita, na mesma linha.
+	pdf.SetFont("Helvetica", "B", 8)
+	pdf.SetFillColor(corTituloR, corTituloG, corTituloB)
+	pdf.CellFormat(110, h, tr("FREQUÊNCIA MENSAL"), "1", 0, "C", true, 0, "")
+	pdf.SetFillColor(255, 255, 255)
+	pdf.CellFormat(14, h, tr("MÊS:"), "1", 0, "L", false, 0, "")
+	pdf.SetFont("Helvetica", "", 8)
+	pdf.CellFormat(26, h, tr(meses[mes]), "1", 0, "L", false, 0, "")
+	pdf.SetFont("Helvetica", "B", 8)
+	pdf.CellFormat(13, h, tr("ANO:"), "1", 0, "L", false, 0, "")
+	pdf.SetFont("Helvetica", "", 8)
+	pdf.CellFormat(32, h, fmt.Sprintf("%d", ano), "1", 1, "L", false, 0, "")
+
+	// Bloco DEPARTAMENTO/SETOR (célula alta, 2 linhas) + à direita duas
+	// linhas: HORÁRIO/ENTRADA e INTERVALO/SAÍDA.
+	yBloco := pdf.GetY()
+	pdf.SetXY(margemEsq, yBloco)
+	pdf.SetFont("Helvetica", "B", 8)
+	pdf.CellFormat(40, h*2, tr("DEPARTAMENTO/SETOR:"), "1", 0, "L", false, 0, "")
+	pdf.SetFont("Helvetica", "", 8)
+	pdf.CellFormat(70, h*2, tr(info.SecretariaLotacao), "1", 0, "L", false, 0, "")
+
+	dirCampo := func(lbl, val string, wl, wv float64, ln int) {
+		pdf.SetFont("Helvetica", "B", 8)
+		pdf.CellFormat(wl, h, tr(lbl), "1", 0, "L", false, 0, "")
+		pdf.SetFont("Helvetica", "", 8)
+		pdf.CellFormat(wv, h, tr(val), "1", ln, "L", false, 0, "")
 	}
-
-	linha([2]string{"Mês:", meses[mes]}, [2]string{"Ano:", fmt.Sprintf("%d", ano)})
-	linha([2]string{"Departamento/Setor:", info.SecretariaLotacao})
-	linha(
-		[2]string{"Horário:", horarioResumo(info)},
-		[2]string{"Entrada:", info.HorarioEntrada},
-	)
-	linha(
-		[2]string{"Intervalo:", "01 hora"}, // fixo — mesmo valor usado no documento oficial, não há campo por funcionário pra isso
-		[2]string{"Saída:", info.HorarioSaida},
-	)
+	pdf.SetXY(margemEsq+110, yBloco)
+	dirCampo("HORÁRIO:", horarioResumo(info), 20, 22, 0)
+	dirCampo("ENTRADA:", info.HorarioEntrada, 20, 23, 1)
+	pdf.SetXY(margemEsq+110, yBloco+h)
+	dirCampo("INTERVALO:", "01 HORA", 20, 22, 0) // fixo — mesmo valor do modelo oficial de servidor
+	dirCampo("SAÍDA:", info.HorarioSaida, 20, 23, 1)
 
 	// Nome | Matrícula | Cargo | Função — cabeçalho + valores, como no
-	// template oficial (FUNÇÃO fica em branco lá; aqui preenchemos já que
+	// modelo oficial (FUNÇÃO fica em branco lá; aqui preenchemos já que
 	// temos o dado).
-	larguras := [4]float64{63, 39, 39, 39}
-	rotulos := [4]string{"Nome", "Matrícula", "Cargo", "Função"}
+	pdf.SetXY(margemEsq, yBloco+h*2)
+	larguras := [4]float64{78, 39, 39, 39}
+	rotulos := [4]string{"NOME", "MATRÍCULA", "CARGO", "FUNÇÃO"}
 	valores := [4]string{info.Nome, orTraco(info.Matricula), orTraco(info.Cargo), orTraco(info.Funcao)}
-	pdf.SetX(margemEsq)
 	pdf.SetFont("Helvetica", "B", 8)
-	pdf.SetFillColor(240, 240, 240)
+	pdf.SetFillColor(corCabecalhoR, corCabecalhoG, corCabecalhoB)
 	for i, r := range rotulos {
-		pdf.CellFormat(larguras[i], alturaLinhaInfo, tr(r), "1", 0, "C", true, 0, "")
+		pdf.CellFormat(larguras[i], h, tr(r), "1", 0, "C", true, 0, "")
 	}
-	pdf.Ln(alturaLinhaInfo)
+	pdf.Ln(h)
 	pdf.SetX(margemEsq)
 	pdf.SetFont("Helvetica", "", 8)
 	for i, v := range valores {
-		pdf.CellFormat(larguras[i], alturaLinhaInfo, tr(v), "1", 0, "C", false, 0, "")
+		pdf.CellFormat(larguras[i], h, tr(v), "1", 0, "C", false, 0, "")
 	}
-	pdf.Ln(alturaLinhaInfo)
-
-	pdf.SetX(margemEsq)
-	pdf.SetFont("Helvetica", "", 7)
-	pdf.CellFormat(180, 4, tr(fmt.Sprintf("Dias úteis no mês: %d", ContarDiasUteis(dias))), "", 1, "L", false, 0, "")
+	pdf.Ln(h)
 }
 
 func horarioResumo(info FuncionarioInfo) string {
@@ -192,54 +214,99 @@ func horarioResumo(info FuncionarioInfo) string {
 	return "-"
 }
 
-// desenharCabecalhoTabela desenha o cabeçalho de colunas (DIA | MATUTINO |
-// VESPERTINO, com Entrada/Assinatura/Saída/Assinatura embaixo de cada) a
-// partir de `y` (no topo da página, quando chamada depois de um AddPage
-// automático; logo abaixo da grade de informações, na primeira página) e
-// devolve o Y seguinte, de onde as linhas de dias começam.
+// desenharCabecalhoTabela desenha o cabeçalho de colunas do modelo oficial
+// a partir de `y`: célula "DIA" alta à esquerda (3 sub-linhas), faixa
+// "HORÁRIO" no topo, depois "MATUTINO | VESPERTINO", depois
+// "Entrada/Assinatura/Saída/Assinatura" repetido nos dois turnos. Devolve
+// o Y seguinte, de onde as linhas de dias começam.
 func desenharCabecalhoTabela(pdf *fpdf.Fpdf, tr func(string) string, y float64) float64 {
-	const alturaCabecalho = 4.5
+	const hc = 4.3
+	c := colunasTabela
+	var larguraGrade float64
+	for i := 1; i < 9; i++ {
+		larguraGrade += c[i]
+	}
+	matW := c[1] + c[2] + c[3] + c[4]
+	vesW := c[5] + c[6] + c[7] + c[8]
+
 	pdf.SetY(y)
 	pdf.SetX(margemEsq)
-	pdf.SetFillColor(230, 230, 230)
+	pdf.SetFillColor(corCabecalhoR, corCabecalhoG, corCabecalhoB)
+	pdf.SetTextColor(0, 0, 0)
+
+	// Linha 1: DIA (alto, 3 sub-linhas) + faixa HORÁRIO.
 	pdf.SetFont("Helvetica", "B", 8)
-
-	pdf.CellFormat(colunasTabela[0], alturaCabecalho, "", "1", 0, "C", true, 0, "")
-	pdf.CellFormat(colunasTabela[1]+colunasTabela[2]+colunasTabela[3]+colunasTabela[4], alturaCabecalho, tr("MATUTINO"), "1", 0, "C", true, 0, "")
-	pdf.CellFormat(colunasTabela[5]+colunasTabela[6]+colunasTabela[7]+colunasTabela[8], alturaCabecalho, tr("VESPERTINO"), "1", 1, "C", true, 0, "")
-
-	pdf.SetX(margemEsq)
-	rotulos := [9]string{"Dia", "Entrada", "Assinatura", "Saída", "Assinatura", "Entrada", "Assinatura", "Saída", "Assinatura"}
+	pdf.CellFormat(c[0], hc*3, tr("DIA"), "1", 0, "C", true, 0, "")
 	pdf.SetFont("Helvetica", "B", 7)
+	pdf.CellFormat(larguraGrade, hc, tr("HORÁRIO"), "1", 1, "C", true, 0, "")
+
+	// Linha 2: MATUTINO | VESPERTINO (deslocada após a coluna DIA).
+	pdf.SetXY(margemEsq+c[0], y+hc)
+	pdf.CellFormat(matW, hc, tr("MATUTINO"), "1", 0, "C", true, 0, "")
+	pdf.CellFormat(vesW, hc, tr("VESPERTINO"), "1", 1, "C", true, 0, "")
+
+	// Linha 3: rótulos de coluna.
+	pdf.SetXY(margemEsq+c[0], y+hc*2)
+	rotulos := [8]string{"ENTRADA", "ASSINATURA", "SAÍDA", "ASSINATURA", "ENTRADA", "ASSINATURA", "SAÍDA", "ASSINATURA"}
 	for i, r := range rotulos {
-		pdf.CellFormat(colunasTabela[i], alturaCabecalho, tr(r), "1", 0, "C", true, 0, "")
+		pdf.CellFormat(c[i+1], hc, tr(r), "1", 0, "C", true, 0, "")
 	}
-	pdf.Ln(alturaCabecalho)
-	return pdf.GetY()
+	pdf.Ln(hc)
+	return y + hc*3
 }
 
 func desenharLinhaDia(pdf *fpdf.Fpdf, tr func(string) string, dia Dia, y, rowH float64) {
 	pdf.SetXY(margemEsq, y)
+	pdf.SetTextColor(0, 0, 0)
 	especial := dia.Situacao != SituacaoUtil
 	if especial {
 		pdf.SetFillColor(corFundoR, corFundoG, corFundoB)
 	}
 
+	c := colunasTabela
 	pdf.SetFont("Helvetica", "", 8)
-	pdf.CellFormat(colunasTabela[0], rowH, fmt.Sprintf("%02d", dia.Data.Day()), "1", 0, "C", especial, 0, "")
+	pdf.CellFormat(c[0], rowH, fmt.Sprintf("%02d", dia.Data.Day()), "1", 0, "C", especial, 0, "")
 
 	if especial {
-		largura := colunasTabela[1] + colunasTabela[2] + colunasTabela[3] + colunasTabela[4] +
-			colunasTabela[5] + colunasTabela[6] + colunasTabela[7] + colunasTabela[8]
+		var largura float64
+		for i := 1; i < 9; i++ {
+			largura += c[i]
+		}
 		pdf.SetFont("Helvetica", "B", 7)
 		pdf.CellFormat(largura, rowH, tr(situacaoLabel(dia.Situacao)), "1", 1, "C", true, 0, "")
 		return
 	}
 
 	for i := 1; i < 9; i++ {
-		pdf.CellFormat(colunasTabela[i], rowH, "", "1", 0, "C", false, 0, "")
+		pdf.CellFormat(c[i], rowH, "", "1", 0, "C", false, 0, "")
 	}
 	pdf.Ln(rowH)
+}
+
+// desenharAssinaturaChefia desenha a caixa "ASSINATURA/CARIMBO DA CHEFIA
+// IMEDIATA" (com "NOME:" e "CARGO:") do rodapé do modelo oficial, a partir
+// de `y`. Se não couber acima de baseConteudo, joga pra uma página nova.
+func desenharAssinaturaChefia(pdf *fpdf.Fpdf, tr func(string) string, y float64) {
+	const boxW, boxH = 90.0, 22.0
+	if y+boxH > baseConteudo {
+		pdf.AddPage()
+		y = topoConteudo
+	}
+	x := margemEsq + (larguraConteudo-boxW)/2
+
+	pdf.SetDrawColor(0, 0, 0)
+	pdf.SetTextColor(0, 0, 0)
+	pdf.Rect(x, y, boxW, boxH, "D")
+
+	pdf.SetXY(x, y+1.5)
+	pdf.SetFont("Helvetica", "B", 7)
+	pdf.CellFormat(boxW, 3.5, tr("ASSINATURA/ CARIMBO DA CHEFIA IMEDIATA"), "", 1, "C", false, 0, "")
+
+	pdf.SetXY(x+3, y+boxH-8.5)
+	pdf.SetFont("Helvetica", "B", 8)
+	pdf.CellFormat(boxW-6, 4, tr("NOME:"), "", 2, "L", false, 0, "")
+	pdf.SetX(x + 3)
+	pdf.CellFormat(boxW-6, 4, tr("CARGO:"), "", 2, "L", false, 0, "")
 }
 
 func situacaoLabel(s Situacao) string {

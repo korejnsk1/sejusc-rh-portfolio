@@ -253,14 +253,20 @@ export function Frequencia() {
       for (const id of selectedEmployees) {
         const funcionario = funcionarios.find((f) => f.id === id)
         try {
+          // Gera a folha no servidor e já baixa o PDF — diferente do lote
+          // por setor (que fica listado em "Lotes gerados" pra baixar
+          // depois), a folha individual não aparece em lugar nenhum da
+          // tela, então precisa vir pro usuário na hora.
           await frequenciaApi.gerarPDF(id, { ano: year, mes: month })
+          const { blob, filename } = await frequenciaApi.baixarPDF(id, { ano: year, mes: month })
+          saveBlob(blob, filename)
           ok++
         } catch (error) {
           toast.error(`${funcionario?.nome ?? `#${id}`}: ${error.message || "falha ao gerar"}`)
         }
       }
       setGenerating(false)
-      if (ok > 0) toast.success(`${ok} folha(s) de ${MONTHS[month - 1]}/${year} gerada(s) com sucesso.`)
+      if (ok > 0) toast.success(`${ok} folha(s) de ${MONTHS[month - 1]}/${year} gerada(s) e baixada(s).`)
       setSelectedEmployees(new Set())
     }
   }
@@ -269,6 +275,10 @@ export function Frequencia() {
     async (funcionario) => {
       setDownloadingId(`f-${funcionario.id}`)
       try {
+        // Gera (ou regenera) a folha antes de baixar — o GET sozinho dá
+        // 404 quando a folha ainda não foi gerada pra esse mês, e
+        // regenerar é barato e sempre reflete os dados atuais.
+        await frequenciaApi.gerarPDF(funcionario.id, { ano: year, mes: month })
         const { blob, filename } = await frequenciaApi.baixarPDF(funcionario.id, { ano: year, mes: month })
         saveBlob(blob, filename)
       } catch (error) {
