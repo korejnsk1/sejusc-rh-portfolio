@@ -155,13 +155,29 @@ export function Setores() {
   }, [fetchSetores])
 
   useEffect(() => {
-    Promise.all([
-      funcionariosApi.list({ status: "ativo", limit: 500 }),
-      estagiariosApi.list({ status: "ativo", limit: 500 }),
-    ])
+    // Contagem e listagem de membros por setor precisam do conjunto
+    // inteiro de ativos. O backend limita cada página a 200 (e pedir
+    // acima disso cai pro padrão de 50), então percorremos as páginas
+    // até completar o total — senão só os ~50 primeiros nomes aparecem.
+    async function listarTodos(apiList) {
+      const PAGINA = 200
+      let offset = 0
+      let todos = []
+      for (;;) {
+        const data = await apiList({ status: "ativo", limit: PAGINA, offset })
+        const items = data?.items ?? []
+        todos = todos.concat(items)
+        const total = data?.total ?? todos.length
+        if (items.length === 0 || todos.length >= total) break
+        offset += PAGINA
+      }
+      return todos
+    }
+
+    Promise.all([listarTodos(funcionariosApi.list), listarTodos(estagiariosApi.list)])
       .then(([f, e]) => {
-        setFuncionarios(f?.items ?? [])
-        setEstagiarios(e?.items ?? [])
+        setFuncionarios(f)
+        setEstagiarios(e)
       })
       .catch((error) => toast.error(error.message || "Não foi possível carregar os membros dos setores."))
       .finally(() => setLoadingPessoas(false))
