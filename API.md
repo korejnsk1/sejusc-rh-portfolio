@@ -205,6 +205,8 @@ admin/rh). `DataNascimento`/`DataTransferencia` também em `"AAAA-MM-DD"`.
 `404` se `{id}` do funcionário não existir (ou estiver desligado) ao criar
 um sub-recurso.
 
+
+
 **`POST .../transferencias` faz duas coisas numa transação só:** grava o
 histórico **e** atualiza `funcionarios.setor_id` de verdade — antes só
 fazia a primeira parte (bug corrigido). O corpo manda só `para_setor_id`
