@@ -1,0 +1,32 @@
+name: Deploy to Coolify
+
+on:
+	push:
+		branches:
+			- main
+	workflow_dispatch:
+
+concurrency:
+	group: coolify-production
+	cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+	deploy:
+		name: Trigger Coolify deployment
+		runs-on: ubuntu-latest
+
+		steps:
+			- name: Trigger deploy webhook
+				env:
+					COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
+				run: |
+					if [ -z "$COOLIFY_WEBHOOK" ]; then
+						echo "Secret COOLIFY_WEBHOOK is not configured."
+						exit 1
+					fi
+
+					curl --fail --silent --show-error --retry 3 \
+						--request GET \
+						"$COOLIFY_WEBHOOK"
