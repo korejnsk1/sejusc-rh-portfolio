@@ -5,6 +5,7 @@ import { Modal } from "../ui/Modal"
 import { Button } from "../ui/Button"
 import { usuariosApi } from "../../lib/usuariosApi"
 import { generatePassword } from "../../lib/generatePassword"
+import { copyToClipboard } from "../../lib/clipboard"
 import { FIELD_LABEL, FIELD_WRAP, FIELD_INPUT } from "../../styles/uiClasses"
 
 export function ResetUserPasswordModal({ usuario, onClose, onSuccess }) {
@@ -20,11 +21,11 @@ export function ResetUserPasswordModal({ usuario, onClose, onSuccess }) {
   }, [usuario])
 
   async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(password)
+    const ok = await copyToClipboard(password)
+    if (ok) {
       setCopied(true)
       toast.success("Senha copiada para a área de transferência.")
-    } catch {
+    } else {
       toast.error("Não foi possível copiar a senha.")
     }
   }
