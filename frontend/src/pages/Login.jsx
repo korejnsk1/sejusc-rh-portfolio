@@ -158,7 +158,7 @@ export function Login() {
           </Link>
           <p className="text-xs font-medium text-slate-400">SEJUSC-RH — Sistema de Gestão de Recursos Humanos</p>
           <span className="rounded-full border border-slate-200 bg-white/80 px-2.5 py-1 text-[11px] font-semibold text-slate-500 backdrop-blur-sm">
-            v1.0.0
+            v4.1
           </span>
         </footer>
       </div>
