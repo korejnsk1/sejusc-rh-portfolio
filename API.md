@@ -3,6 +3,7 @@
 Referência de todas as rotas do backend, pra conectar o frontend sem
 precisar ler o código Go. Base URL:
 
+
 - Em container (nginx proxeando `/api`): `http://localhost:8081/api`
 - Rodando `npm run dev` fora do container: `http://localhost:8081/api` também
   (o `api.js` já aponta pra lá por padrão — CORS libera `:5173` explicitamente,
