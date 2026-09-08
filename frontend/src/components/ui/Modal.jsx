@@ -21,12 +21,12 @@ export function Modal({ open, onClose, title, children, size = "md" }) {
 
   return (
     <div
-      className="animate-fade-in fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/60 p-6 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/60 p-6 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
         className={[
-          "animate-scale-in relative flex max-h-[85vh] w-full flex-col overflow-hidden rounded-3xl border border-[var(--color-border-light)] bg-[var(--color-surface)] shadow-[var(--shadow-pop)]",
+          "relative flex max-h-[85vh] w-full flex-col overflow-hidden rounded-3xl border border-[var(--color-border-light)] bg-[var(--color-surface)] shadow-[var(--shadow-pop)]",
           SIZES[size] ?? SIZES.md,
         ].join(" ")}
         onClick={(event) => event.stopPropagation()}
