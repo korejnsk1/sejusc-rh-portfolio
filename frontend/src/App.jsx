@@ -23,6 +23,8 @@ import { Setores } from "./pages/admin/Setores"
 import { Templates } from "./pages/admin/Templates"
 import { NotFound } from "./pages/NotFound"
 
+
+
 function App() {
   return (
     <ThemeProvider>

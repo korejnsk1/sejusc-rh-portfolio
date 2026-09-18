@@ -6,6 +6,7 @@ import { Button } from "../../components/ui/Button"
 import { AddUserModal } from "../../components/admin/AddUserModal"
 import { EditUserRoleModal } from "../../components/admin/EditUserRoleModal"
 import { ResetUserPasswordModal } from "../../components/admin/ResetUserPasswordModal"
+import { ConfirmModal } from "../../components/ui/ConfirmModal"
 import { useAuth } from "../../context/AuthContext"
 import { usuariosApi } from "../../lib/usuariosApi"
 import {
@@ -42,6 +43,7 @@ export function UsersManagement() {
   const [addModalOpen, setAddModalOpen] = useState(false)
   const [editingUsuario, setEditingUsuario] = useState(null)
   const [resettingUsuario, setResettingUsuario] = useState(null)
+  const [pendingToggleUsuario, setPendingToggleUsuario] = useState(null)
 
   const fetchUsuarios = useCallback(async () => {
     setLoading(true)
@@ -61,7 +63,10 @@ export function UsersManagement() {
 
   const activeAdminCount = usuarios.filter((u) => u.role === "admin" && u.ativo).length
 
-  async function handleToggleActive(usuario) {
+  async function confirmToggleActive() {
+    const usuario = pendingToggleUsuario
+    if (!usuario) return
+
     setTogglingId(usuario.id)
     try {
       // PUT /api/usuarios/{id} é substituição completa de {nome, cargo,
@@ -74,6 +79,7 @@ export function UsersManagement() {
         ativo: !usuario.ativo,
       })
       toast.success(`${usuario.nome} ${usuario.ativo ? "desativado(a)" : "reativado(a)"} com sucesso.`)
+      setPendingToggleUsuario(null)
       await fetchUsuarios()
     } catch (error) {
       toast.error(error.message || "Não foi possível atualizar o usuário.")
@@ -152,7 +158,7 @@ export function UsersManagement() {
                     <Button
                       variant="ghost"
                       icon={toggling ? Loader2 : usuario.ativo ? UserX : UserCheck}
-                      onClick={() => handleToggleActive(usuario)}
+                      onClick={() => setPendingToggleUsuario(usuario)}
                       disabled={isSelf || toggling || (usuario.ativo && isLastActiveAdmin)}
                       title={
                         isSelf
@@ -179,6 +185,24 @@ export function UsersManagement() {
         usuario={resettingUsuario}
         onClose={() => setResettingUsuario(null)}
         onSuccess={fetchUsuarios}
+      />
+      <ConfirmModal
+        open={Boolean(pendingToggleUsuario)}
+        onClose={() => setPendingToggleUsuario(null)}
+        onConfirm={confirmToggleActive}
+        title={pendingToggleUsuario?.ativo ? "Desativar usuário" : "Reativar usuário"}
+        description={
+          <>
+            Tem certeza que deseja {pendingToggleUsuario?.ativo ? "desativar" : "reativar"}{" "}
+            <strong className="text-[var(--color-text-h)]">{pendingToggleUsuario?.nome}</strong>?
+            {pendingToggleUsuario?.ativo
+              ? " O usuário perderá acesso ao sistema até ser reativado."
+              : " O usuário voltará a ter acesso ao sistema."}
+          </>
+        }
+        confirmLabel={pendingToggleUsuario?.ativo ? "Desativar" : "Reativar"}
+        variant={pendingToggleUsuario?.ativo ? "danger" : "primary"}
+        loading={togglingId === pendingToggleUsuario?.id}
       />
     </>
   )

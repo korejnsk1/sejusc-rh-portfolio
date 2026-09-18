@@ -7,6 +7,7 @@ import { RadioGroup } from "../components/ui/RadioGroup"
 import { Pagination } from "../components/ui/Pagination"
 import { EmployeeFormModal } from "../components/employees/EmployeeFormModal"
 import { EmployeeRecordModal } from "../components/employees/EmployeeRecordModal"
+import { ConfirmModal } from "../components/ui/ConfirmModal"
 import { useAuth } from "../context/AuthContext"
 import { funcionariosApi } from "../lib/funcionariosApi"
 import { setoresApi } from "../lib/setoresApi"
@@ -58,6 +59,8 @@ export function Funcionarios() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editingFuncionario, setEditingFuncionario] = useState(null)
   const [recordFuncionario, setRecordFuncionario] = useState(null)
+  const [pendingDesligar, setPendingDesligar] = useState(null)
+  const [desligando, setDesligando] = useState(false)
 
   // Busca ao vivo: reflete o que foi digitado com um debounce curto (LIKE
   // no backend), sem precisar de botão "aplicar" — a lista atual continua
@@ -122,19 +125,28 @@ export function Funcionarios() {
     setModalOpen(true)
   }
 
-  async function handleToggleDesligado(funcionario) {
-    const isDesligado = funcionario.status === "desligado"
+  async function handleRestore(funcionario) {
     try {
-      if (isDesligado) {
-        await funcionariosApi.restore(funcionario.id)
-        toast.success(`${funcionario.nome} restaurado(a) com sucesso.`)
-      } else {
-        await funcionariosApi.remove(funcionario.id)
-        toast.success(`${funcionario.nome} desligado(a) com sucesso.`)
-      }
+      await funcionariosApi.restore(funcionario.id)
+      toast.success(`${funcionario.nome} restaurado(a) com sucesso.`)
       fetchFuncionarios()
     } catch (error) {
       toast.error(error.message || "Não foi possível atualizar o funcionário.")
+    }
+  }
+
+  async function confirmDesligar() {
+    if (!pendingDesligar) return
+    setDesligando(true)
+    try {
+      await funcionariosApi.remove(pendingDesligar.id)
+      toast.success(`${pendingDesligar.nome} desligado(a) com sucesso.`)
+      setPendingDesligar(null)
+      fetchFuncionarios()
+    } catch (error) {
+      toast.error(error.message || "Não foi possível atualizar o funcionário.")
+    } finally {
+      setDesligando(false)
     }
   }
 
@@ -271,7 +283,7 @@ export function Funcionarios() {
                             variant={isDesligado ? "secondary" : "danger"}
                             icon={isDesligado ? RotateCcw : UserX}
                             className="justify-center px-2 py-[7px] text-[12.5px]"
-                            onClick={() => handleToggleDesligado(funcionario)}
+                            onClick={() => (isDesligado ? handleRestore(funcionario) : setPendingDesligar(funcionario))}
                           >
                             {isDesligado ? "Restaurar" : "Desligar"}
                           </Button>
@@ -303,6 +315,21 @@ export function Funcionarios() {
         funcionario={recordFuncionario}
         onClose={() => setRecordFuncionario(null)}
         onChanged={fetchFuncionarios}
+      />
+      <ConfirmModal
+        open={Boolean(pendingDesligar)}
+        onClose={() => setPendingDesligar(null)}
+        onConfirm={confirmDesligar}
+        title="Desligar funcionário"
+        description={
+          <>
+            Tem certeza que deseja desligar <strong className="text-[var(--color-text-h)]">{pendingDesligar?.nome}</strong>?
+            O status será alterado para "Desligado".
+          </>
+        }
+        confirmLabel="Desligar"
+        variant="danger"
+        loading={desligando}
       />
     </>
   )

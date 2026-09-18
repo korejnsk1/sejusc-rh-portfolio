@@ -4,6 +4,7 @@ Reescrita do SEJUSC RH em **Go + React**, rodando em containers Docker,
 reaproveitando o banco de dados do SEJUSC RH V3 — reorganizado e com
 criptografia de campo para dados sensíveis.
 
+
 ## Stack
 
 | Camada     | Tecnologia |

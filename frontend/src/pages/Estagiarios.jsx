@@ -7,6 +7,7 @@ import { RadioGroup } from "../components/ui/RadioGroup"
 import { Pagination } from "../components/ui/Pagination"
 import { InternFormModal } from "../components/interns/InternFormModal"
 import { InternRecordModal } from "../components/interns/InternRecordModal"
+import { ConfirmModal } from "../components/ui/ConfirmModal"
 import { useAuth } from "../context/AuthContext"
 import { estagiariosApi } from "../lib/estagiariosApi"
 import { setoresApi } from "../lib/setoresApi"
@@ -51,6 +52,8 @@ export function Estagiarios() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editingEstagiario, setEditingEstagiario] = useState(null)
   const [recordEstagiario, setRecordEstagiario] = useState(null)
+  const [pendingDesligar, setPendingDesligar] = useState(null)
+  const [desligando, setDesligando] = useState(false)
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -112,19 +115,28 @@ export function Estagiarios() {
     setModalOpen(true)
   }
 
-  async function handleToggleDesligado(estagiario) {
-    const isDesligado = estagiario.status === "desligado"
+  async function handleRestore(estagiario) {
     try {
-      if (isDesligado) {
-        await estagiariosApi.restore(estagiario.id)
-        toast.success(`${estagiario.nome} restaurado(a) com sucesso.`)
-      } else {
-        await estagiariosApi.remove(estagiario.id)
-        toast.success(`${estagiario.nome} desligado(a) com sucesso.`)
-      }
+      await estagiariosApi.restore(estagiario.id)
+      toast.success(`${estagiario.nome} restaurado(a) com sucesso.`)
       fetchEstagiarios()
     } catch (error) {
       toast.error(error.message || "Não foi possível atualizar o estagiário.")
+    }
+  }
+
+  async function confirmDesligar() {
+    if (!pendingDesligar) return
+    setDesligando(true)
+    try {
+      await estagiariosApi.remove(pendingDesligar.id)
+      toast.success(`${pendingDesligar.nome} desligado(a) com sucesso.`)
+      setPendingDesligar(null)
+      fetchEstagiarios()
+    } catch (error) {
+      toast.error(error.message || "Não foi possível atualizar o estagiário.")
+    } finally {
+      setDesligando(false)
     }
   }
 
@@ -261,7 +273,7 @@ export function Estagiarios() {
                             variant={isDesligado ? "secondary" : "danger"}
                             icon={isDesligado ? RotateCcw : UserX}
                             className="justify-center px-2 py-[7px] text-[12.5px]"
-                            onClick={() => handleToggleDesligado(estagiario)}
+                            onClick={() => (isDesligado ? handleRestore(estagiario) : setPendingDesligar(estagiario))}
                           >
                             {isDesligado ? "Restaurar" : "Desligar"}
                           </Button>
@@ -290,6 +302,21 @@ export function Estagiarios() {
         onSuccess={fetchEstagiarios}
       />
       <InternRecordModal estagiario={recordEstagiario} onClose={() => setRecordEstagiario(null)} />
+      <ConfirmModal
+        open={Boolean(pendingDesligar)}
+        onClose={() => setPendingDesligar(null)}
+        onConfirm={confirmDesligar}
+        title="Desligar estagiário"
+        description={
+          <>
+            Tem certeza que deseja desligar <strong className="text-[var(--color-text-h)]">{pendingDesligar?.nome}</strong>?
+            O status será alterado para "Desligado".
+          </>
+        }
+        confirmLabel="Desligar"
+        variant="danger"
+        loading={desligando}
+      />
     </>
   )
 }
