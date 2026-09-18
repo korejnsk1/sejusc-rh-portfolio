@@ -10,4 +10,9 @@ export const frequenciaApi = {
   gerarZip: (params) => api.post(`/frequencia/zip${toQuery(params)}`),
   listZip: (params) => api.get(`/frequencia/zip${toQuery(params)}`),
   baixarZip: (id) => downloadFile(`/frequencia/zip/${id}`),
+
+  // Espelham os métodos acima, mas pro período "21 a 20" de estagiário
+  // (ver frequencia.PeriodoEstagiario no backend).
+  gerarPDFEstagiario: (estagiarioId, params) => api.post(`/estagiarios/${estagiarioId}/frequencia/gerar${toQuery(params)}`),
+  baixarPDFEstagiario: (estagiarioId, params) => downloadFile(`/estagiarios/${estagiarioId}/frequencia${toQuery(params)}`),
 }

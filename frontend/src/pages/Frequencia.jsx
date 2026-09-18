@@ -8,6 +8,7 @@ import { Checkbox } from "../components/ui/Checkbox"
 import { Pagination } from "../components/ui/Pagination"
 import { useAuth } from "../context/AuthContext"
 import { funcionariosApi } from "../lib/funcionariosApi"
+import { estagiariosApi } from "../lib/estagiariosApi"
 import { setoresApi } from "../lib/setoresApi"
 import { frequenciaApi } from "../lib/frequenciaApi"
 import { saveBlob } from "../lib/api"
@@ -16,6 +17,7 @@ import { FIELD_LABEL, FIELD_WRAP, FIELD_INPUT, PLACEHOLDER_TEXT } from "../style
 const GERAR_POR_OPTIONS = [
   { value: "setores", label: "Setores" },
   { value: "servidores", label: "Servidores" },
+  { value: "estagiarios", label: "Estagiários" },
 ]
 
 const MONTHS = [
@@ -91,15 +93,20 @@ export function Frequencia() {
   const [gerarPor, setGerarPor] = useState("setores")
   const [sectorSearch, setSectorSearch] = useState("")
   const [employeeSearch, setEmployeeSearch] = useState("")
+  const [internSearch, setInternSearch] = useState("")
   const [selectedSectors, setSelectedSectors] = useState(new Set())
   const [selectedEmployees, setSelectedEmployees] = useState(new Set())
+  const [selectedInterns, setSelectedInterns] = useState(new Set())
   const [sectorOffset, setSectorOffset] = useState(0)
   const [employeeOffset, setEmployeeOffset] = useState(0)
+  const [internOffset, setInternOffset] = useState(0)
   const [generating, setGenerating] = useState(false)
   const [downloadingId, setDownloadingId] = useState(null)
 
   const [funcionarios, setFuncionarios] = useState([])
   const [loadingFuncionarios, setLoadingFuncionarios] = useState(true)
+  const [estagiarios, setEstagiarios] = useState([])
+  const [loadingEstagiarios, setLoadingEstagiarios] = useState(true)
   const [setoresList, setSetoresList] = useState([])
 
   useEffect(() => {
@@ -109,12 +116,12 @@ export function Frequencia() {
     // funcionario_handler: pedir limit acima do teto cai pro padrão de
     // 50, não pro teto), então buscamos página por página até completar
     // o total — senão a lista some depois dos ~50 primeiros nomes.
-    async function carregarTodosFuncionarios() {
+    async function carregarTodosAtivos(api) {
       const PAGINA = 200
       let offset = 0
       let todos = []
       for (;;) {
-        const data = await funcionariosApi.list({ status: "ativo", limit: PAGINA, offset })
+        const data = await api.list({ status: "ativo", limit: PAGINA, offset })
         const items = data?.items ?? []
         todos = todos.concat(items)
         const total = data?.total ?? todos.length
@@ -124,10 +131,14 @@ export function Frequencia() {
       return todos
     }
 
-    carregarTodosFuncionarios()
+    carregarTodosAtivos(funcionariosApi)
       .then(setFuncionarios)
       .catch((error) => toast.error(error.message || "Não foi possível carregar os funcionários."))
       .finally(() => setLoadingFuncionarios(false))
+    carregarTodosAtivos(estagiariosApi)
+      .then(setEstagiarios)
+      .catch((error) => toast.error(error.message || "Não foi possível carregar os estagiários."))
+      .finally(() => setLoadingEstagiarios(false))
     setoresApi
       .list(true)
       .then((data) => setSetoresList(data ?? []))
@@ -160,6 +171,12 @@ export function Frequencia() {
     return funcionarios.filter((f) => f.nome.toLowerCase().includes(term))
   }, [funcionarios, employeeSearch])
 
+  const filteredEstagiarios = useMemo(() => {
+    const term = internSearch.trim().toLowerCase()
+    if (!term) return estagiarios
+    return estagiarios.filter((e) => e.nome.toLowerCase().includes(term))
+  }, [estagiarios, internSearch])
+
   // Reseta a página ao mudar a busca — senão dá pra ficar numa página que
   // não existe mais pro resultado filtrado (lista "vazia" na tela).
   useEffect(() => {
@@ -169,6 +186,10 @@ export function Frequencia() {
   useEffect(() => {
     setEmployeeOffset(0)
   }, [employeeSearch])
+
+  useEffect(() => {
+    setInternOffset(0)
+  }, [internSearch])
 
   const sectorPage = Math.floor(sectorOffset / PAGE_LIMIT) + 1
   const sectorTotalPages = Math.max(1, Math.ceil(filteredLotacoes.length / PAGE_LIMIT))
@@ -184,11 +205,19 @@ export function Frequencia() {
     [filteredFuncionarios, employeeOffset],
   )
 
+  const internPage = Math.floor(internOffset / PAGE_LIMIT) + 1
+  const internTotalPages = Math.max(1, Math.ceil(filteredEstagiarios.length / PAGE_LIMIT))
+  const pagedEstagiarios = useMemo(
+    () => filteredEstagiarios.slice(internOffset, internOffset + PAGE_LIMIT),
+    [filteredEstagiarios, internOffset],
+  )
+
   // "Selecionar todos" vale pro conjunto filtrado inteiro (todas as
   // páginas), não só pra página visível — faz mais sentido pro caso de uso
   // (gerar frequência em lote pra um grupo grande, não só pra uma tela).
   const allSectorsSelected = filteredLotacoes.length > 0 && selectedSectors.size === filteredLotacoes.length
   const allEmployeesSelected = filteredFuncionarios.length > 0 && selectedEmployees.size === filteredFuncionarios.length
+  const allInternsSelected = filteredEstagiarios.length > 0 && selectedInterns.size === filteredEstagiarios.length
 
   const toggleSector = useCallback((setorId) => {
     setSelectedSectors((prev) => {
@@ -214,6 +243,19 @@ export function Frequencia() {
 
   function toggleAllEmployees() {
     setSelectedEmployees(allEmployeesSelected ? new Set() : new Set(filteredFuncionarios.map((f) => f.id)))
+  }
+
+  const toggleIntern = useCallback((id) => {
+    setSelectedInterns((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+
+  function toggleAllInterns() {
+    setSelectedInterns(allInternsSelected ? new Set() : new Set(filteredEstagiarios.map((e) => e.id)))
   }
 
   // Lotes ZIP já gerados — persistente no backend (GET /api/frequencia/zip,
@@ -263,7 +305,7 @@ export function Frequencia() {
       setSelectedSectors(new Set())
       setZipOffset(0)
       fetchZipList()
-    } else {
+    } else if (gerarPor === "servidores") {
       if (selectedEmployees.size === 0) {
         toast.error("Selecione ao menos um servidor para gerar.")
         return
@@ -288,6 +330,27 @@ export function Frequencia() {
       setGenerating(false)
       if (ok > 0) toast.success(`${ok} folha(s) de ${MONTHS[month - 1]}/${year} gerada(s) e baixada(s).`)
       setSelectedEmployees(new Set())
+    } else {
+      if (selectedInterns.size === 0) {
+        toast.error("Selecione ao menos um estagiário para gerar.")
+        return
+      }
+      setGenerating(true)
+      let ok = 0
+      for (const id of selectedInterns) {
+        const estagiario = estagiarios.find((e) => e.id === id)
+        try {
+          await frequenciaApi.gerarPDFEstagiario(id, { ano: year, mes: month })
+          const { blob, filename } = await frequenciaApi.baixarPDFEstagiario(id, { ano: year, mes: month })
+          saveBlob(blob, filename)
+          ok++
+        } catch (error) {
+          toast.error(`${estagiario?.nome ?? `#${id}`}: ${error.message || "falha ao gerar"}`)
+        }
+      }
+      setGenerating(false)
+      if (ok > 0) toast.success(`${ok} folha(s) de ${MONTHS[month - 1]}/${year} gerada(s) e baixada(s).`)
+      setSelectedInterns(new Set())
     }
   }
 
@@ -310,6 +373,22 @@ export function Frequencia() {
     [year, month],
   )
 
+  const handleDownloadEstagiario = useCallback(
+    async (estagiario) => {
+      setDownloadingId(`e-${estagiario.id}`)
+      try {
+        await frequenciaApi.gerarPDFEstagiario(estagiario.id, { ano: year, mes: month })
+        const { blob, filename } = await frequenciaApi.baixarPDFEstagiario(estagiario.id, { ano: year, mes: month })
+        saveBlob(blob, filename)
+      } catch (error) {
+        toast.error(error.message || "Não foi possível baixar a folha.")
+      } finally {
+        setDownloadingId(null)
+      }
+    },
+    [year, month],
+  )
+
   async function handleDownloadZip(item) {
     setDownloadingId(`z-${item.id}`)
     try {
@@ -322,11 +401,13 @@ export function Frequencia() {
     }
   }
 
-  const selectedCount = gerarPor === "setores" ? selectedSectors.size : selectedEmployees.size
+  const selectedCount =
+    gerarPor === "setores" ? selectedSectors.size : gerarPor === "servidores" ? selectedEmployees.size : selectedInterns.size
 
   function clearSelection() {
     if (gerarPor === "setores") setSelectedSectors(new Set())
-    else setSelectedEmployees(new Set())
+    else if (gerarPor === "servidores") setSelectedEmployees(new Set())
+    else setSelectedInterns(new Set())
   }
 
   const zipPage = Math.floor(zipOffset / ZIP_LIMIT) + 1
@@ -420,11 +501,13 @@ export function Frequencia() {
 
       {canWrite && (
         <Card
-          title={gerarPor === "setores" ? "Setores" : "Servidores"}
+          title={gerarPor === "setores" ? "Setores" : gerarPor === "servidores" ? "Servidores" : "Estagiários"}
           description={
             gerarPor === "setores"
               ? "Selecione os setores para os quais deseja gerar a frequência (empacotada em ZIP)."
-              : "Selecione os servidores para os quais deseja gerar a frequência individual (PDF)."
+              : gerarPor === "servidores"
+                ? "Selecione os servidores para os quais deseja gerar a frequência individual (PDF)."
+                : "Selecione os estagiários para os quais deseja gerar a frequência individual (PDF)."
           }
           actions={
             <div className="flex items-center gap-3">
@@ -447,7 +530,7 @@ export function Frequencia() {
             </div>
           }
         >
-          {loadingFuncionarios ? (
+          {(gerarPor === "estagiarios" ? loadingEstagiarios : loadingFuncionarios) ? (
             <div className="flex items-center justify-center gap-2 py-10 text-[var(--color-text-muted)]">
               <Loader2 size={18} className="animate-spin" />
               Carregando...
@@ -505,7 +588,7 @@ export function Frequencia() {
                 )}
               </div>
             )
-          ) : (
+          ) : gerarPor === "servidores" ? (
             <div className="flex flex-col gap-3">
               <div className={`max-w-sm ${FIELD_WRAP}`}>
                 <Search size={16} className="flex-shrink-0 text-[var(--color-text-muted)]" />
@@ -555,6 +638,61 @@ export function Frequencia() {
                       page={employeePage}
                       totalPages={employeeTotalPages}
                       onChange={(next) => setEmployeeOffset((next - 1) * PAGE_LIMIT)}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <div className={`max-w-sm ${FIELD_WRAP}`}>
+                <Search size={16} className="flex-shrink-0 text-[var(--color-text-muted)]" />
+                <input
+                  type="text"
+                  placeholder="Buscar por nome..."
+                  value={internSearch}
+                  onChange={(event) => setInternSearch(event.target.value)}
+                  className={FIELD_INPUT}
+                />
+              </div>
+
+              {filteredEstagiarios.length === 0 ? (
+                <p className={PLACEHOLDER_TEXT}>Nenhum estagiário ativo encontrado.</p>
+              ) : (
+                <>
+                  <div className="overflow-hidden rounded-xl border border-[var(--color-border-light)]">
+                    <div className="grid grid-cols-[40px_1.4fr_1fr_1fr_100px] items-center gap-3 bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-text-muted)] uppercase">
+                      <Checkbox
+                        checked={allInternsSelected}
+                        onChange={toggleAllInterns}
+                        ariaLabel="Selecionar todos os estagiários"
+                      />
+                      <span>Nome</span>
+                      <span>Cargo</span>
+                      <span>Lotação</span>
+                      <span></span>
+                    </div>
+                    {pagedEstagiarios.map((estagiario) => (
+                      <EmployeeRow
+                        key={estagiario.id}
+                        funcionario={estagiario}
+                        checked={selectedInterns.has(estagiario.id)}
+                        onToggle={toggleIntern}
+                        isDownloading={downloadingId === `e-${estagiario.id}`}
+                        onDownload={handleDownloadEstagiario}
+                      />
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs text-[var(--color-text-muted)]">
+                      {filteredEstagiarios.length} estagiário{filteredEstagiarios.length === 1 ? "" : "s"} · página{" "}
+                      {internPage} de {internTotalPages}
+                    </span>
+                    <Pagination
+                      page={internPage}
+                      totalPages={internTotalPages}
+                      onChange={(next) => setInternOffset((next - 1) * PAGE_LIMIT)}
                     />
                   </div>
                 </>
