@@ -249,8 +249,13 @@ func (h *FrequenciaHandler) DownloadPDF(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	nomeArquivo := fmt.Sprintf("frequencia_%d_%04d-%02d.pdf", funcionarioID, ano, mes)
+	if funcionario, err := h.funcionarios.FindByID(r.Context(), funcionarioID); err == nil {
+		nomeArquivo = fmt.Sprintf("frequencia_%s_%04d-%02d.pdf", sanitizeNome(funcionario.Nome), ano, mes)
+	}
+
 	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="frequencia_%d_%04d-%02d.pdf"`, funcionarioID, ano, mes))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, nomeArquivo))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }
@@ -346,8 +351,13 @@ func (h *FrequenciaHandler) DownloadPDFEstagiario(w http.ResponseWriter, r *http
 		return
 	}
 
+	nomeArquivo := fmt.Sprintf("frequencia_estagiario_%d_%04d-%02d.pdf", estagiarioID, ano, mes)
+	if estagiario, err := h.estagiarios.FindByID(r.Context(), estagiarioID); err == nil {
+		nomeArquivo = fmt.Sprintf("frequencia_%s_%04d-%02d.pdf", sanitizeNome(estagiario.Nome), ano, mes)
+	}
+
 	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="frequencia_estagiario_%d_%04d-%02d.pdf"`, estagiarioID, ano, mes))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, nomeArquivo))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }
