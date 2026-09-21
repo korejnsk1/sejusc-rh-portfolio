@@ -23,6 +23,8 @@ type FrequenciaHandler struct {
 	funcionarios          *repository.FuncionarioRepository
 	estagiarios           *repository.EstagiarioRepository
 	feriados              *repository.FeriadoRepository
+	ferias                *repository.FeriasRepository
+	feriasEstagiario      *repository.EstagiarioFeriasRepository
 	arquivosPDF           *repository.ArquivoPDFRepository
 	arquivosPDFEstagiario *repository.ArquivoPDFEstagiarioRepository
 	arquivosZip           *repository.ArquivoZipRepository
@@ -35,6 +37,8 @@ func NewFrequenciaHandler(
 	funcionarios *repository.FuncionarioRepository,
 	estagiarios *repository.EstagiarioRepository,
 	feriados *repository.FeriadoRepository,
+	ferias *repository.FeriasRepository,
+	feriasEstagiario *repository.EstagiarioFeriasRepository,
 	arquivosPDF *repository.ArquivoPDFRepository,
 	arquivosPDFEstagiario *repository.ArquivoPDFEstagiarioRepository,
 	arquivosZip *repository.ArquivoZipRepository,
@@ -43,8 +47,9 @@ func NewFrequenciaHandler(
 	auditLogger *audit.Logger,
 ) *FrequenciaHandler {
 	return &FrequenciaHandler{
-		funcionarios: funcionarios, estagiarios: estagiarios, feriados: feriados,
-		arquivosPDF: arquivosPDF, arquivosPDFEstagiario: arquivosPDFEstagiario,
+		funcionarios: funcionarios, estagiarios: estagiarios, feriados: feriados, ferias: ferias,
+		feriasEstagiario: feriasEstagiario,
+		arquivosPDF:      arquivosPDF, arquivosPDFEstagiario: arquivosPDFEstagiario,
 		arquivosZip: arquivosZip,
 		setores:     setores,
 		storage:     storage, audit: auditLogger,
@@ -220,8 +225,48 @@ func (h *FrequenciaHandler) gerarPDFBytes(r *http.Request, funcionario *models.F
 	if err != nil {
 		return nil, fmt.Errorf("buscar feriados: %w", err)
 	}
-	dias := frequencia.MontarDiasDoMes(ano, mes, feriados, pontosFacultativos)
+	ferias, err := h.feriasDoMes(r, funcionario.ID, ano, mes)
+	if err != nil {
+		return nil, fmt.Errorf("buscar férias: %w", err)
+	}
+	dias := frequencia.MontarDiasDoMesComFerias(ano, mes, feriados, pontosFacultativos, ferias)
 	return frequencia.GerarFolhaFrequencia(funcionarioInfo(funcionario), ano, mes, dias)
+}
+
+// feriasDoMes devolve os intervalos de funcionario_ferias do funcionário
+// que se sobrepõem ao mês/ano da folha — só os registros com
+// data_inicio/data_fim preenchidas contam (registros antigos, só com
+// periodo_aquisicao/periodo_utilizacao em texto livre, são ignorados aqui;
+// ver comentário em models.FuncionarioFerias).
+func (h *FrequenciaHandler) feriasDoMes(r *http.Request, funcionarioID int64, ano, mes int) ([]frequencia.Intervalo, error) {
+	registros, err := h.ferias.ListByFuncionario(r.Context(), funcionarioID)
+	if err != nil {
+		return nil, err
+	}
+	primeiroDia := time.Date(ano, time.Month(mes), 1, 0, 0, 0, 0, time.UTC)
+	ultimoDia := primeiroDia.AddDate(0, 1, -1)
+
+	var intervalos []frequencia.Intervalo
+	for _, f := range registros {
+		if f.DataInicio == nil || f.DataInicio.IsZero() || f.DataFim == nil || f.DataFim.IsZero() {
+			continue
+		}
+		if f.DataFim.Time.Before(primeiroDia) || f.DataInicio.Time.After(ultimoDia) {
+			continue
+		}
+		intervalos = append(intervalos, frequencia.Intervalo{Inicio: f.DataInicio.Time, Fim: f.DataFim.Time, Situacao: situacaoDoTipoFerias(f.Tipo)})
+	}
+	return intervalos, nil
+}
+
+// situacaoDoTipoFerias mapeia o campo Tipo de FuncionarioFerias/
+// EstagiarioFerias ("ferias"/"licenca_maternidade", ver
+// models.TipoFeriasValido) pra Situacao correspondente na grade da folha.
+func situacaoDoTipoFerias(tipo string) frequencia.Situacao {
+	if tipo == "licenca_maternidade" {
+		return frequencia.SituacaoLicencaMaternidade
+	}
+	return frequencia.SituacaoFerias
 }
 
 // DownloadPDF serve a folha já gerada — qualquer papel autenticado (é
@@ -323,8 +368,34 @@ func (h *FrequenciaHandler) gerarPDFBytesEstagiario(r *http.Request, estagiario 
 		return nil, fmt.Errorf("buscar feriados: %w", err)
 	}
 	recessoInicio, recessoFinal := recessoRange(estagiario)
-	dias := frequencia.MontarDiasDoPeriodo(inicio, fim, feriados, pontosFacultativos, recessoInicio, recessoFinal)
+	ferias, err := h.feriasEstagiarioNoIntervalo(r, estagiario.ID, inicio, fim)
+	if err != nil {
+		return nil, fmt.Errorf("buscar férias: %w", err)
+	}
+	dias := frequencia.MontarDiasDoPeriodoComFerias(inicio, fim, feriados, pontosFacultativos, recessoInicio, recessoFinal, ferias)
 	return frequencia.GerarFolhaFrequenciaEstagiario(estagiarioInfo(estagiario), periodoLabelEstagiario(mes), ano, dias)
+}
+
+// feriasEstagiarioNoIntervalo espelha feriasDoMes (funcionário), mas pro
+// intervalo "21 a 20" de estagiário (arbitrário, não um mês calendário) —
+// devolve os registros de estagiario_ferias que se sobrepõem a
+// [inicio, fim].
+func (h *FrequenciaHandler) feriasEstagiarioNoIntervalo(r *http.Request, estagiarioID int64, inicio, fim time.Time) ([]frequencia.Intervalo, error) {
+	registros, err := h.feriasEstagiario.ListByEstagiario(r.Context(), estagiarioID)
+	if err != nil {
+		return nil, err
+	}
+	var intervalos []frequencia.Intervalo
+	for _, f := range registros {
+		if f.DataInicio == nil || f.DataInicio.IsZero() || f.DataFim == nil || f.DataFim.IsZero() {
+			continue
+		}
+		if f.DataFim.Time.Before(inicio) || f.DataInicio.Time.After(fim) {
+			continue
+		}
+		intervalos = append(intervalos, frequencia.Intervalo{Inicio: f.DataInicio.Time, Fim: f.DataFim.Time, Situacao: situacaoDoTipoFerias(f.Tipo)})
+	}
+	return intervalos, nil
 }
 
 // DownloadPDFEstagiario espelha DownloadPDF.

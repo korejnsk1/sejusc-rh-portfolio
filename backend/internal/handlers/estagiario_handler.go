@@ -17,11 +17,17 @@ import (
 type EstagiarioHandler struct {
 	repo    *repository.EstagiarioRepository
 	setores *repository.SetorRepository
+	ferias  *repository.EstagiarioFeriasRepository
 	audit   *audit.Logger
 }
 
-func NewEstagiarioHandler(repo *repository.EstagiarioRepository, setores *repository.SetorRepository, audit *audit.Logger) *EstagiarioHandler {
-	return &EstagiarioHandler{repo: repo, setores: setores, audit: audit}
+func NewEstagiarioHandler(
+	repo *repository.EstagiarioRepository,
+	setores *repository.SetorRepository,
+	ferias *repository.EstagiarioFeriasRepository,
+	audit *audit.Logger,
+) *EstagiarioHandler {
+	return &EstagiarioHandler{repo: repo, setores: setores, ferias: ferias, audit: audit}
 }
 
 // resumoEstagiario espelha resumoFuncionario — só dados não sensíveis.
@@ -225,4 +231,97 @@ func periodosEstagiarioInvalidos(e *models.Estagiario) string {
 		return msg
 	}
 	return ""
+}
+
+// ---- férias -------------------------------------------------------------
+//
+// Espelha o trio ListFerias/CreateFerias/DeleteFerias de
+// FuncionarioSubrecursosHandler — só que aqui, sem os campos de texto
+// livre legados (periodo_aquisicao/periodo_utilizacao): data de início e
+// fim são sempre obrigatórias, já que essa tabela nasce só pra marcar dias
+// na folha de frequência (ver estagiarioFeriasDoMes em
+// frequencia_handler.go).
+
+func (h *EstagiarioHandler) ListFerias(w http.ResponseWriter, r *http.Request) {
+	estagiarioID, err := parseIDParam(r)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+	out, err := h.ferias.ListByEstagiario(r.Context(), estagiarioID)
+	if err != nil {
+		response.ServerError(w, r, err, "erro ao listar férias")
+		return
+	}
+	response.JSON(w, http.StatusOK, out)
+}
+
+func (h *EstagiarioHandler) CreateFerias(w http.ResponseWriter, r *http.Request) {
+	estagiarioID, err := parseIDParam(r)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+	if _, err := h.repo.FindByID(r.Context(), estagiarioID); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "estagiário não encontrado")
+			return
+		}
+		response.ServerError(w, r, err, "erro ao verificar estagiário")
+		return
+	}
+
+	var f models.EstagiarioFerias
+	if err := json.NewDecoder(r.Body).Decode(&f); err != nil {
+		response.Error(w, http.StatusBadRequest, "corpo da requisição inválido")
+		return
+	}
+	if f.DataInicio == nil || f.DataInicio.IsZero() || f.DataFim == nil || f.DataFim.IsZero() {
+		response.Error(w, http.StatusBadRequest, "data de início e data de fim são obrigatórias")
+		return
+	}
+	if msg := validate.PeriodoData(f.DataInicio, f.DataFim, "data de início", "data de fim"); msg != "" {
+		response.Error(w, http.StatusBadRequest, msg)
+		return
+	}
+	if f.Tipo == "" {
+		f.Tipo = "ferias"
+	}
+	if !models.TipoFeriasValido(f.Tipo) {
+		response.Error(w, http.StatusBadRequest, "tipo inválido: use \"ferias\" ou \"licenca_maternidade\"")
+		return
+	}
+	f.EstagiarioID = estagiarioID
+
+	id, err := h.ferias.Create(r.Context(), &f)
+	if err != nil {
+		response.ServerError(w, r, err, "erro ao registrar férias")
+		return
+	}
+	f.ID = id
+	h.audit.Log(r, "criar", "ferias_estagiario", &id, fmt.Sprintf("férias registradas para o estagiário #%d", estagiarioID), f)
+	response.JSON(w, http.StatusCreated, map[string]int64{"id": id})
+}
+
+func (h *EstagiarioHandler) DeleteFerias(w http.ResponseWriter, r *http.Request) {
+	estagiarioID, err := parseIDParam(r)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+	childID, err := parseInt64Param(r, "feriasID")
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "id do registro de férias inválido")
+		return
+	}
+	if err := h.ferias.Delete(r.Context(), estagiarioID, childID); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "registro de férias não encontrado")
+			return
+		}
+		response.ServerError(w, r, err, "erro ao excluir registro de férias")
+		return
+	}
+	h.audit.Log(r, "excluir", "ferias_estagiario", &childID, fmt.Sprintf("registro de férias removido do estagiário #%d", estagiarioID), nil)
+	response.JSON(w, http.StatusOK, map[string]string{"status": "excluído"})
 }

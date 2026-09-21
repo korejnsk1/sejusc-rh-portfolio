@@ -128,6 +128,7 @@ func NewRouter(d Dependencies) http.Handler {
 				r.Get("/{id}", d.Estagiario.Get)
 				r.Get("/{id}/documentos", d.Documento.ListPorEstagiario)
 				r.Get("/{id}/frequencia", d.Frequencia.DownloadPDFEstagiario)
+				r.Get("/{id}/ferias", d.Estagiario.ListFerias)
 
 				r.Group(func(r chi.Router) {
 					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
@@ -137,6 +138,8 @@ func NewRouter(d Dependencies) http.Handler {
 					r.Post("/{id}/restaurar", d.Estagiario.Restore)
 
 					r.Post("/{id}/frequencia/gerar", d.Frequencia.GerarPDFEstagiario)
+					r.Post("/{id}/ferias", d.Estagiario.CreateFerias)
+					r.Delete("/{id}/ferias/{feriasID}", d.Estagiario.DeleteFerias)
 				})
 			})
 

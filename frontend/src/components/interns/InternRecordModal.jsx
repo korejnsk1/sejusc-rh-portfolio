@@ -1,13 +1,17 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
+import { Loader2 } from "lucide-react"
 import { Modal } from "../ui/Modal"
 import { Tabs } from "../ui/Tabs"
+import { SubList } from "../ui/SubList"
 import { useAuth } from "../../context/AuthContext"
+import { estagiariosApi } from "../../lib/estagiariosApi"
 import { documentTemplatesApi } from "../../lib/documentTemplatesApi"
 import { DocumentsSection } from "../documents/DocumentsSection"
 import { GerarDocumentoSection } from "../documents/GerarDocumentoSection"
 
 const STATUS_LABELS = { ativo: "Ativo", desligado: "Desligado" }
+const TIPO_FERIAS_LABELS = { ferias: "Férias", licenca_maternidade: "Licença maternidade" }
 
 function Row({ label, value }) {
   if (!value) return null
@@ -27,6 +31,7 @@ function fmtDate(value) {
 
 const TABS = [
   { value: "dados", label: "Dados" },
+  { value: "ferias", label: "Férias / Licenças" },
   { value: "documentos", label: "Documentos" },
   { value: "gerar_documento", label: "Gerar Documento" },
 ]
@@ -36,6 +41,21 @@ export function InternRecordModal({ estagiario, onClose }) {
   const canWrite = user?.role === "admin" || user?.role === "rh"
   const [tab, setTab] = useState("dados")
   const [templates, setTemplates] = useState([])
+  const [ferias, setFerias] = useState([])
+  const [loadingFerias, setLoadingFerias] = useState(false)
+
+  const loadFerias = useCallback(async () => {
+    if (!estagiario) return
+    setLoadingFerias(true)
+    try {
+      const f = await estagiariosApi.ferias.list(estagiario.id)
+      setFerias(f ?? [])
+    } catch (error) {
+      toast.error(error.message || "Não foi possível carregar as férias.")
+    } finally {
+      setLoadingFerias(false)
+    }
+  }, [estagiario])
 
   useEffect(() => {
     if (estagiario) {
@@ -44,8 +64,9 @@ export function InternRecordModal({ estagiario, onClose }) {
         .list()
         .then((data) => setTemplates(data ?? []))
         .catch((error) => toast.error(error.message || "Não foi possível carregar os templates."))
+      loadFerias()
     }
-  }, [estagiario])
+  }, [estagiario, loadFerias])
 
   return (
     <Modal open={Boolean(estagiario)} onClose={onClose} title="Ficha do Estagiário" size="xl">
@@ -59,7 +80,11 @@ export function InternRecordModal({ estagiario, onClose }) {
             </p>
           </div>
 
-          <Tabs tabs={TABS} active={tab} onChange={setTab} />
+          <Tabs
+            tabs={TABS.map((t) => (t.value === "ferias" ? { ...t, count: ferias.length } : t))}
+            active={tab}
+            onChange={setTab}
+          />
 
           <div className="h-[420px] overflow-y-auto pr-1">
             {tab === "dados" && (
@@ -95,6 +120,48 @@ export function InternRecordModal({ estagiario, onClose }) {
                 </div>
               </div>
             )}
+
+            {tab === "ferias" &&
+              (loadingFerias ? (
+                <div className="flex h-full items-center justify-center gap-2 text-[var(--color-text-muted)]">
+                  <Loader2 size={18} className="animate-spin" />
+                  Carregando...
+                </div>
+              ) : (
+                <SubList
+                  items={ferias}
+                  canWrite={canWrite}
+                  emptyText="Nenhum período registrado."
+                  renderItem={(item) => (
+                    <>
+                      <strong className="text-[var(--color-text-h)]">{TIPO_FERIAS_LABELS[item.tipo] ?? "Férias"}</strong>
+                      {` · ${fmtDate(item.data_inicio)} a ${fmtDate(item.data_fim)}`}
+                    </>
+                  )}
+                  fields={[
+                    {
+                      key: "tipo",
+                      placeholder: "Tipo",
+                      type: "select",
+                      required: true,
+                      options: [
+                        { value: "ferias", label: "Férias" },
+                        { value: "licenca_maternidade", label: "Licença maternidade" },
+                      ],
+                    },
+                    { key: "data_inicio", placeholder: "Início", type: "date", required: true },
+                    { key: "data_fim", placeholder: "Fim", type: "date", required: true },
+                  ]}
+                  onAdd={async (values) => {
+                    await estagiariosApi.ferias.create(estagiario.id, values)
+                    await loadFerias()
+                  }}
+                  onRemove={async (id) => {
+                    await estagiariosApi.ferias.remove(estagiario.id, id)
+                    await loadFerias()
+                  }}
+                />
+              ))}
 
             {tab === "documentos" && <DocumentsSection ownerId={estagiario.id} ownerType="estagiario" canWrite={canWrite} />}
 

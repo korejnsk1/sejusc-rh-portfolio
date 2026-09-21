@@ -15,13 +15,33 @@ type Beneficiario struct {
 	UpdatedAt      time.Time `json:"updated_at" db:"updated_at"`
 }
 
-// FuncionarioFerias é um registro de período aquisitivo/de gozo de férias.
+// FuncionarioFerias é um registro de período aquisitivo/de gozo de férias
+// OU de licença maternidade (ver Tipo) — mesma mecânica prática (marca os
+// dias na folha de frequência), só muda o rótulo mostrado. DataInicio/
+// DataFim (opcionais) são as datas de verdade do período — usadas pra
+// marcar os dias na folha (ver frequencia.MontarDiasDoMesComFerias);
+// PeriodoAquisicao/PeriodoUtilizacao continuam sendo texto livre, pro
+// registro histórico do RH (só fazem sentido pra férias).
 type FuncionarioFerias struct {
 	ID                int64     `json:"id" db:"id"`
 	FuncionarioID     int64     `json:"funcionario_id" db:"funcionario_id"`
 	PeriodoAquisicao  *string   `json:"periodo_aquisicao,omitempty" db:"periodo_aquisicao"`
 	PeriodoUtilizacao *string   `json:"periodo_utilizacao,omitempty" db:"periodo_utilizacao"`
-	CreatedAt         time.Time `json:"created_at" db:"created_at"`
+	DataInicio        *Date     `json:"data_inicio,omitempty" db:"data_inicio"`
+	DataFim           *Date     `json:"data_fim,omitempty" db:"data_fim"`
+	// Tipo: "ferias" ou "licenca_maternidade" (ver migrations/000010).
+	Tipo      string    `json:"tipo" db:"tipo"`
+	CreatedAt time.Time `json:"created_at" db:"created_at"`
+}
+
+// TipoFeriasValido checa o campo Tipo de FuncionarioFerias/EstagiarioFerias
+// contra a mesma lista fechada do ENUM da coluna (migrations/000010) —
+// evita gravar um valor que o banco aceitaria só por coincidência de tipo
+// (string vazia cairia no DEFAULT 'ferias' do banco, mascarando um valor
+// nunca preenchido; aqui tratamos vazio como "ferias" explicitamente antes
+// de chamar isto, ver handlers).
+func TipoFeriasValido(tipo string) bool {
+	return tipo == "ferias" || tipo == "licenca_maternidade"
 }
 
 // FuncionarioTransferencia é um registro de mudança de lotação.

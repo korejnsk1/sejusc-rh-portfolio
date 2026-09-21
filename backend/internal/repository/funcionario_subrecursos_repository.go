@@ -63,7 +63,7 @@ func NewFeriasRepository(db *sqlx.DB) *FeriasRepository { return &FeriasReposito
 func (r *FeriasRepository) ListByFuncionario(ctx context.Context, funcionarioID int64) ([]*models.FuncionarioFerias, error) {
 	out := []*models.FuncionarioFerias{} // não nil: lista vazia deve virar "[]" no JSON, nunca "null"
 	err := r.db.SelectContext(ctx, &out, `
-		SELECT id, funcionario_id, periodo_aquisicao, periodo_utilizacao, created_at
+		SELECT id, funcionario_id, periodo_aquisicao, periodo_utilizacao, data_inicio, data_fim, tipo, created_at
 		FROM funcionario_ferias WHERE funcionario_id = ? ORDER BY created_at DESC
 	`, funcionarioID)
 	if err != nil {
@@ -74,8 +74,9 @@ func (r *FeriasRepository) ListByFuncionario(ctx context.Context, funcionarioID 
 
 func (r *FeriasRepository) Create(ctx context.Context, f *models.FuncionarioFerias) (int64, error) {
 	res, err := r.db.ExecContext(ctx, `
-		INSERT INTO funcionario_ferias (funcionario_id, periodo_aquisicao, periodo_utilizacao) VALUES (?, ?, ?)
-	`, f.FuncionarioID, f.PeriodoAquisicao, f.PeriodoUtilizacao)
+		INSERT INTO funcionario_ferias (funcionario_id, periodo_aquisicao, periodo_utilizacao, data_inicio, data_fim, tipo)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`, f.FuncionarioID, f.PeriodoAquisicao, f.PeriodoUtilizacao, f.DataInicio, f.DataFim, f.Tipo)
 	if err != nil {
 		return 0, fmt.Errorf("repository: inserir ferias: %w", err)
 	}

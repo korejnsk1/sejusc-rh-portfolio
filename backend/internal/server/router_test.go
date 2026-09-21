@@ -64,6 +64,7 @@ func newTestAppComRateLimit(t *testing.T, requestsPerMinute, burst int) *testApp
 	estagiarioRepo := repository.NewEstagiarioRepository(db, enc, blindKey)
 	beneficiarioRepo := repository.NewBeneficiarioRepository(db)
 	feriasRepo := repository.NewFeriasRepository(db)
+	estagiarioFeriasRepo := repository.NewEstagiarioFeriasRepository(db)
 	transferenciaRepo := repository.NewTransferenciaRepository(db)
 	auditLogRepo := repository.NewAuditLogRepository(db)
 	auditLogger := audit.NewLogger(auditLogRepo)
@@ -98,12 +99,12 @@ func newTestAppComRateLimit(t *testing.T, requestsPerMinute, burst int) *testApp
 		FuncionarioSub: handlers.NewFuncionarioSubrecursosHandler(
 			funcionarioRepo, beneficiarioRepo, feriasRepo, transferenciaRepo, setorRepo, auditLogger,
 		),
-		Estagiario: handlers.NewEstagiarioHandler(estagiarioRepo, setorRepo, auditLogger),
+		Estagiario: handlers.NewEstagiarioHandler(estagiarioRepo, setorRepo, estagiarioFeriasRepo, auditLogger),
 		AuditLog:   handlers.NewAuditLogHandler(auditLogRepo),
 		Feriado:    handlers.NewFeriadoHandler(feriadoRepo, auditLogger),
 		Setor:      handlers.NewSetorHandler(setorRepo, auditLogger),
 		Frequencia: handlers.NewFrequenciaHandler(
-			funcionarioRepo, estagiarioRepo, feriadoRepo,
+			funcionarioRepo, estagiarioRepo, feriadoRepo, feriasRepo, estagiarioFeriasRepo,
 			arquivoPDFRepo, arquivoPDFEstagiarioRepo, arquivoZipRepo,
 			setorRepo, storage, auditLogger,
 		),

@@ -17,12 +17,19 @@ const (
 	SituacaoFeriado          Situacao = "feriado"
 	SituacaoPontoFacultativo Situacao = "ponto_facultativo"
 	// SituacaoRecesso só é usada na frequência de ESTAGIÁRIO (ver
-	// MontarDiasDoPeriodo/PeriodoEstagiario) — o equivalente a férias,
-	// mas com datas de verdade (recesso_inicio/recesso_final), ao
-	// contrário de funcionario_ferias, que guarda período como texto
-	// livre e por isso não entra na grade da folha (ver limitação
-	// documentada em BACKLOG.md item 6).
+	// MontarDiasDoPeriodo/PeriodoEstagiario).
 	SituacaoRecesso Situacao = "recesso"
+	// SituacaoFerias marca período de férias, tanto de funcionário
+	// (MontarDiasDoMesComFerias, models.FuncionarioFerias.DataInicio/
+	// DataFim) quanto de estagiário (MontarDiasDoPeriodoComFerias,
+	// models.EstagiarioFerias) — independente de SituacaoRecesso, que é só
+	// o recesso acadêmico do estagiário.
+	SituacaoFerias Situacao = "ferias"
+	// SituacaoLicencaMaternidade é o outro "tipo" possível de um registro
+	// de FuncionarioFerias/EstagiarioFerias (ver campo Tipo) — mesmo
+	// mecanismo de Intervalo/período especial que férias, só muda o
+	// rótulo. Ver comentário de Intervalo.
+	SituacaoLicencaMaternidade Situacao = "licenca_maternidade"
 )
 
 // Dia é uma linha da grade de dias do mês.
@@ -38,6 +45,28 @@ type Dia struct {
 // ponto facultativo em fim de semana não têm efeito (fim de semana já
 // não é dia útil de qualquer forma).
 func MontarDiasDoMes(ano, mes int, feriados, pontosFacultativos []time.Time) []Dia {
+	return MontarDiasDoMesComFerias(ano, mes, feriados, pontosFacultativos, nil)
+}
+
+// Intervalo é um par de datas [Inicio, Fim] inclusive marcado com uma
+// Situacao (hoje SituacaoFerias ou SituacaoLicencaMaternidade — ver campo
+// Tipo de models.FuncionarioFerias/EstagiarioFerias) — usado tanto no mês
+// calendário de funcionário (MontarDiasDoMesComFerias) quanto no período
+// "21 a 20" de estagiário (MontarDiasDoPeriodoComFerias). Um
+// funcionário/estagiário pode ter vários registros na tabela; o chamador
+// passa só os que se sobrepõem ao período em questão.
+type Intervalo struct {
+	Inicio, Fim time.Time
+	Situacao    Situacao
+}
+
+// MontarDiasDoMesComFerias espelha MontarDiasDoMes, mas também marca
+// qualquer dia dentro de algum dos `especiais` com a Situacao daquele
+// intervalo (férias ou licença maternidade) — mesmo mecanismo de
+// MontarDiasDoPeriodo/recesso (estagiário), aplicado ao mês calendário de
+// funcionário. `especiais` vazio/nil se comporta exatamente como
+// MontarDiasDoMes.
+func MontarDiasDoMesComFerias(ano, mes int, feriados, pontosFacultativos []time.Time, especiais []Intervalo) []Dia {
 	feriadoSet := dataSet(feriados)
 	pontoFacSet := dataSet(pontosFacultativos)
 
@@ -46,12 +75,16 @@ func MontarDiasDoMes(ano, mes int, feriados, pontosFacultativos []time.Time) []D
 
 	dias := make([]Dia, 0, 31)
 	for d := primeiroDia; !d.After(ultimoDia); d = d.AddDate(0, 0, 1) {
-		dias = append(dias, Dia{Data: d, Situacao: classificar(d, feriadoSet, pontoFacSet)})
+		dias = append(dias, Dia{Data: d, Situacao: classificar(d, feriadoSet, pontoFacSet, especiais)})
 	}
 	return dias
 }
 
-func classificar(d time.Time, feriados, pontosFacultativos map[string]bool) Situacao {
+// classificar aplica a mesma ordem de prioridade documentada em
+// classificarPeriodo (fim de semana > ponto facultativo > período especial
+// > feriado), com férias/licença maternidade de funcionário no lugar de
+// recesso de estagiário.
+func classificar(d time.Time, feriados, pontosFacultativos map[string]bool, especiais []Intervalo) Situacao {
 	switch d.Weekday() {
 	case time.Saturday:
 		return SituacaoSabado
@@ -62,10 +95,27 @@ func classificar(d time.Time, feriados, pontosFacultativos map[string]bool) Situ
 	if pontosFacultativos[chave] {
 		return SituacaoPontoFacultativo
 	}
+	if s, ok := encontrarIntervalo(d, especiais); ok {
+		return s
+	}
 	if feriados[chave] {
 		return SituacaoFeriado
 	}
 	return SituacaoUtil
+}
+
+// encontrarIntervalo devolve a Situacao do primeiro intervalo que cobre o
+// dia `d` (nenhum intervalo real se sobrepõe a outro pro mesmo
+// funcionário/estagiário, então a ordem entre eles não importa na
+// prática).
+func encontrarIntervalo(d time.Time, intervalos []Intervalo) (Situacao, bool) {
+	dd := d.Format("2006-01-02")
+	for _, iv := range intervalos {
+		if dd >= iv.Inicio.Format("2006-01-02") && dd <= iv.Fim.Format("2006-01-02") {
+			return iv.Situacao, true
+		}
+	}
+	return "", false
 }
 
 func dataSet(datas []time.Time) map[string]bool {
@@ -118,17 +168,32 @@ func PeriodoEstagiario(ano, mes int) (inicio, fim time.Time) {
 // replicando a ordem do V3 (cria_dias_da_celula): fim de semana > ponto
 // facultativo > recesso > feriado.
 func MontarDiasDoPeriodo(inicio, fim time.Time, feriados, pontosFacultativos []time.Time, recessoInicio, recessoFinal *time.Time) []Dia {
+	return MontarDiasDoPeriodoComFerias(inicio, fim, feriados, pontosFacultativos, recessoInicio, recessoFinal, nil)
+}
+
+// MontarDiasDoPeriodoComFerias espelha MontarDiasDoPeriodo, mas também
+// marca qualquer dia dentro de algum dos `especiais` com a Situacao daquele
+// intervalo (férias ou licença maternidade) — estagiário também pode ter
+// esses períodos registrados (ver models.EstagiarioFerias), independente
+// do recesso acadêmico. `especiais` vazio/nil se comporta exatamente como
+// MontarDiasDoPeriodo.
+//
+// Prioridade: fim de semana > ponto facultativo > período especial >
+// recesso > feriado (férias/licença, por serem um registro
+// pontual/individual, vencem o recesso, que é um bloco só do calendário
+// acadêmico).
+func MontarDiasDoPeriodoComFerias(inicio, fim time.Time, feriados, pontosFacultativos []time.Time, recessoInicio, recessoFinal *time.Time, especiais []Intervalo) []Dia {
 	feriadoSet := dataSet(feriados)
 	pontoFacSet := dataSet(pontosFacultativos)
 
 	dias := make([]Dia, 0, 31)
 	for d := inicio; !d.After(fim); d = d.AddDate(0, 0, 1) {
-		dias = append(dias, Dia{Data: d, Situacao: classificarPeriodo(d, feriadoSet, pontoFacSet, recessoInicio, recessoFinal)})
+		dias = append(dias, Dia{Data: d, Situacao: classificarPeriodo(d, feriadoSet, pontoFacSet, recessoInicio, recessoFinal, especiais)})
 	}
 	return dias
 }
 
-func classificarPeriodo(d time.Time, feriados, pontosFacultativos map[string]bool, recessoInicio, recessoFinal *time.Time) Situacao {
+func classificarPeriodo(d time.Time, feriados, pontosFacultativos map[string]bool, recessoInicio, recessoFinal *time.Time, especiais []Intervalo) Situacao {
 	switch d.Weekday() {
 	case time.Saturday:
 		return SituacaoSabado
@@ -138,6 +203,9 @@ func classificarPeriodo(d time.Time, feriados, pontosFacultativos map[string]boo
 	chave := d.Format("2006-01-02")
 	if pontosFacultativos[chave] {
 		return SituacaoPontoFacultativo
+	}
+	if s, ok := encontrarIntervalo(d, especiais); ok {
+		return s
 	}
 	if emRecesso(d, recessoInicio, recessoFinal) {
 		return SituacaoRecesso

@@ -165,6 +165,21 @@ func (h *FuncionarioSubrecursosHandler) CreateFerias(w http.ResponseWriter, r *h
 		response.Error(w, http.StatusBadRequest, "corpo da requisição inválido")
 		return
 	}
+	if f.DataInicio == nil || f.DataInicio.IsZero() || f.DataFim == nil || f.DataFim.IsZero() {
+		response.Error(w, http.StatusBadRequest, "data de início e data de fim são obrigatórias")
+		return
+	}
+	if msg := validate.PeriodoData(f.DataInicio, f.DataFim, "data de início", "data de fim"); msg != "" {
+		response.Error(w, http.StatusBadRequest, msg)
+		return
+	}
+	if f.Tipo == "" {
+		f.Tipo = "ferias"
+	}
+	if !models.TipoFeriasValido(f.Tipo) {
+		response.Error(w, http.StatusBadRequest, "tipo inválido: use \"ferias\" ou \"licenca_maternidade\"")
+		return
+	}
 	f.FuncionarioID = funcionarioID
 
 	id, err := h.ferias.Create(r.Context(), &f)
