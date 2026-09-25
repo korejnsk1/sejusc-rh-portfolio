@@ -25,11 +25,14 @@ const (
 	// models.EstagiarioFerias) — independente de SituacaoRecesso, que é só
 	// o recesso acadêmico do estagiário.
 	SituacaoFerias Situacao = "ferias"
-	// SituacaoLicencaMaternidade é o outro "tipo" possível de um registro
+	// SituacaoLicencaMaternidade, SituacaoLicencaPaternidade e
+	// SituacaoLicencaMedica são os outros "tipos" possíveis de um registro
 	// de FuncionarioFerias/EstagiarioFerias (ver campo Tipo) — mesmo
 	// mecanismo de Intervalo/período especial que férias, só muda o
 	// rótulo. Ver comentário de Intervalo.
 	SituacaoLicencaMaternidade Situacao = "licenca_maternidade"
+	SituacaoLicencaPaternidade Situacao = "licenca_paternidade"
+	SituacaoLicencaMedica      Situacao = "licenca_medica"
 )
 
 // Dia é uma linha da grade de dias do mês.

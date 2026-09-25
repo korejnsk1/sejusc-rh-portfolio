@@ -12,7 +12,13 @@ import { DocumentsSection } from "../documents/DocumentsSection"
 import { GerarDocumentoSection } from "../documents/GerarDocumentoSection"
 
 const STATUS_LABELS = { ativo: "Ativo", ferias: "Férias", afastado: "Afastado", desligado: "Desligado" }
-const TIPO_FERIAS_LABELS = { ferias: "Férias", licenca_maternidade: "Licença maternidade" }
+const TIPO_FERIAS_LABELS = {
+  ferias: "Férias",
+  licenca_maternidade: "Licença maternidade",
+  licenca_paternidade: "Licença paternidade",
+  licenca_medica: "Licença médica",
+}
+const TIPO_FERIAS_OPTIONS = Object.entries(TIPO_FERIAS_LABELS).map(([value, label]) => ({ value, label }))
 
 function Row({ label, value }) {
   if (!value) return null
@@ -206,16 +212,7 @@ export function EmployeeRecordModal({ funcionario, onClose, onChanged }) {
                     </>
                   )}
                   fields={[
-                    {
-                      key: "tipo",
-                      placeholder: "Tipo",
-                      type: "select",
-                      required: true,
-                      options: [
-                        { value: "ferias", label: "Férias" },
-                        { value: "licenca_maternidade", label: "Licença maternidade" },
-                      ],
-                    },
+                    { key: "tipo", placeholder: "Tipo", type: "select", required: true, options: TIPO_FERIAS_OPTIONS },
                     { key: "data_inicio", placeholder: "Início", type: "date", required: true },
                     { key: "data_fim", placeholder: "Fim", type: "date", required: true },
                   ]}

@@ -325,6 +325,10 @@ func situacaoLabel(s Situacao) string {
 		return "FÉRIAS"
 	case SituacaoLicencaMaternidade: // idem, mesma mecânica de férias (ver Intervalo)
 		return "LICENÇA MATERNIDADE"
+	case SituacaoLicencaPaternidade:
+		return "LICENÇA PATERNIDADE"
+	case SituacaoLicencaMedica:
+		return "LICENÇA MÉDICA"
 	default:
 		return ""
 	}

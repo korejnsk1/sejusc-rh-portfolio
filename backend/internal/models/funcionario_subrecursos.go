@@ -35,13 +35,18 @@ type FuncionarioFerias struct {
 }
 
 // TipoFeriasValido checa o campo Tipo de FuncionarioFerias/EstagiarioFerias
-// contra a mesma lista fechada do ENUM da coluna (migrations/000010) —
-// evita gravar um valor que o banco aceitaria só por coincidência de tipo
-// (string vazia cairia no DEFAULT 'ferias' do banco, mascarando um valor
-// nunca preenchido; aqui tratamos vazio como "ferias" explicitamente antes
-// de chamar isto, ver handlers).
+// contra a mesma lista fechada do ENUM da coluna (migrations/000010 e
+// 000011) — evita gravar um valor que o banco aceitaria só por coincidência
+// de tipo (string vazia cairia no DEFAULT 'ferias' do banco, mascarando um
+// valor nunca preenchido; aqui tratamos vazio como "ferias" explicitamente
+// antes de chamar isto, ver handlers).
 func TipoFeriasValido(tipo string) bool {
-	return tipo == "ferias" || tipo == "licenca_maternidade"
+	switch tipo {
+	case "ferias", "licenca_maternidade", "licenca_paternidade", "licenca_medica":
+		return true
+	default:
+		return false
+	}
 }
 
 // FuncionarioTransferencia é um registro de mudança de lotação.

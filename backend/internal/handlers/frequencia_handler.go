@@ -260,13 +260,19 @@ func (h *FrequenciaHandler) feriasDoMes(r *http.Request, funcionarioID int64, an
 }
 
 // situacaoDoTipoFerias mapeia o campo Tipo de FuncionarioFerias/
-// EstagiarioFerias ("ferias"/"licenca_maternidade", ver
-// models.TipoFeriasValido) pra Situacao correspondente na grade da folha.
+// EstagiarioFerias (ver models.TipoFeriasValido) pra Situacao
+// correspondente na grade da folha.
 func situacaoDoTipoFerias(tipo string) frequencia.Situacao {
-	if tipo == "licenca_maternidade" {
+	switch tipo {
+	case "licenca_maternidade":
 		return frequencia.SituacaoLicencaMaternidade
+	case "licenca_paternidade":
+		return frequencia.SituacaoLicencaPaternidade
+	case "licenca_medica":
+		return frequencia.SituacaoLicencaMedica
+	default:
+		return frequencia.SituacaoFerias
 	}
-	return frequencia.SituacaoFerias
 }
 
 // DownloadPDF serve a folha já gerada — qualquer papel autenticado (é

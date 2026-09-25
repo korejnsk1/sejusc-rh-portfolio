@@ -288,7 +288,7 @@ func (h *EstagiarioHandler) CreateFerias(w http.ResponseWriter, r *http.Request)
 		f.Tipo = "ferias"
 	}
 	if !models.TipoFeriasValido(f.Tipo) {
-		response.Error(w, http.StatusBadRequest, "tipo inválido: use \"ferias\" ou \"licenca_maternidade\"")
+		response.Error(w, http.StatusBadRequest, `tipo inválido: use "ferias", "licenca_maternidade", "licenca_paternidade" ou "licenca_medica"`)
 		return
 	}
 	f.EstagiarioID = estagiarioID
