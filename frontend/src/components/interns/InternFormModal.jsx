@@ -23,6 +23,8 @@ const initialState = {
   curso: "",
   periodo_ano: "",
   turno_modalidade: "",
+  horario_entrada: "",
+  horario_saida: "",
   status: "ativo",
   ra: "",
   cpf: "",
@@ -205,6 +207,20 @@ export function InternFormModal({ open, onClose, estagiario, onSuccess }) {
               </select>
             </div>
           </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className={FIELD_LABEL}>
+              <span>Entrada</span>
+              <div className={FIELD_WRAP}>
+                <input type="time" value={form.horario_entrada} onChange={update("horario_entrada")} className={FIELD_INPUT} />
+              </div>
+            </label>
+            <label className={FIELD_LABEL}>
+              <span>Saída</span>
+              <div className={FIELD_WRAP}>
+                <input type="time" value={form.horario_saida} onChange={update("horario_saida")} className={FIELD_INPUT} />
+              </div>
+            </label>
+          </div>
         </fieldset>
 
         <fieldset className="flex flex-col gap-3">
