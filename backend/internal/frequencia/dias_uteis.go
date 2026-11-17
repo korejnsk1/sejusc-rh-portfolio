@@ -70,14 +70,21 @@ type Intervalo struct {
 // funcionário. `especiais` vazio/nil se comporta exatamente como
 // MontarDiasDoMes.
 func MontarDiasDoMesComFerias(ano, mes int, feriados, pontosFacultativos []time.Time, especiais []Intervalo) []Dia {
+	primeiroDia := time.Date(ano, time.Month(mes), 1, 0, 0, 0, 0, time.UTC)
+	ultimoDia := primeiroDia.AddDate(0, 1, -1)
+	return MontarDiasDoIntervaloComFerias(primeiroDia, ultimoDia, feriados, pontosFacultativos, especiais)
+}
+
+// MontarDiasDoIntervaloComFerias espelha MontarDiasDoMesComFerias (mesma
+// classificação de funcionário, sem recesso), mas pra um intervalo
+// arbitrário [inicio, fim] inclusive — usado quando a folha é gerada só
+// pra um recorte de dias do mês (ver Recorte).
+func MontarDiasDoIntervaloComFerias(inicio, fim time.Time, feriados, pontosFacultativos []time.Time, especiais []Intervalo) []Dia {
 	feriadoSet := dataSet(feriados)
 	pontoFacSet := dataSet(pontosFacultativos)
 
-	primeiroDia := time.Date(ano, time.Month(mes), 1, 0, 0, 0, 0, time.UTC)
-	ultimoDia := primeiroDia.AddDate(0, 1, -1)
-
 	dias := make([]Dia, 0, 31)
-	for d := primeiroDia; !d.After(ultimoDia); d = d.AddDate(0, 0, 1) {
+	for d := inicio; !d.After(fim); d = d.AddDate(0, 0, 1) {
 		dias = append(dias, Dia{Data: d, Situacao: classificar(d, feriadoSet, pontoFacSet, especiais)})
 	}
 	return dias

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -68,6 +69,60 @@ func anoMesFromQuery(r *http.Request) (ano, mes int, err error) {
 		return 0, 0, fmt.Errorf("ano inválido")
 	}
 	return ano, mes, nil
+}
+
+// recorteFromQuery lê ?dia_inicio= e ?dia_fim= (opcionais) — intervalo de
+// dias dentro do mês `mes`/`ano` pra gerar a folha só de uma parte do mês.
+// Sem nenhum dos dois → Recorte{} (período padrão: mês inteiro pra
+// funcionário, "21 a 20" pra estagiário). Só um dos dois → o outro assume
+// o primeiro/último dia do mês.
+func recorteFromQuery(r *http.Request, ano, mes int) (frequencia.Recorte, error) {
+	q := r.URL.Query()
+	rawIni, rawFim := q.Get("dia_inicio"), q.Get("dia_fim")
+	if rawIni == "" && rawFim == "" {
+		return frequencia.Recorte{}, nil
+	}
+	ini, fim := 1, frequencia.UltimoDiaDoMes(ano, mes)
+	if rawIni != "" {
+		v, err := strconv.Atoi(rawIni)
+		if err != nil {
+			return frequencia.Recorte{}, fmt.Errorf("dia_inicio inválido")
+		}
+		ini = v
+	}
+	if rawFim != "" {
+		v, err := strconv.Atoi(rawFim)
+		if err != nil {
+			return frequencia.Recorte{}, fmt.Errorf("dia_fim inválido")
+		}
+		fim = v
+	}
+	return frequencia.NovoRecorte(ano, mes, ini, fim)
+}
+
+// recorteFuncionarioFromQuery espelha recorteFromQuery, mas normaliza um
+// recorte que cobre o mês inteiro pra Recorte{} — na folha de funcionário
+// (mês calendário) os dois são a mesma folha, então devem cair no mesmo
+// arquivo e no mesmo cabeçalho ("MÊS: ..."). Estagiário não normaliza:
+// lá 1..fim do mês é diferente do período padrão "21 a 20".
+func recorteFuncionarioFromQuery(r *http.Request, ano, mes int) (frequencia.Recorte, error) {
+	recorte, err := recorteFromQuery(r, ano, mes)
+	if err != nil {
+		return recorte, err
+	}
+	if recorte.MesInteiro(ano, mes) {
+		return frequencia.Recorte{}, nil
+	}
+	return recorte, nil
+}
+
+// descricaoPeriodoFuncionario monta o texto usado no audit log: "11/2026"
+// ou "05/11 a 15/11/2026".
+func descricaoPeriodoFuncionario(ano, mes int, recorte frequencia.Recorte) string {
+	if recorte.Vazio() {
+		return fmt.Sprintf("%02d/%d", mes, ano)
+	}
+	return fmt.Sprintf("%s/%d", recorte.Label(mes), ano)
 }
 
 // feriadosDoAno retorna (feriados, pontosFacultativos) separadamente — o
@@ -187,6 +242,11 @@ func (h *FrequenciaHandler) GerarPDF(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	recorte, err := recorteFuncionarioFromQuery(r, ano, mes)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
 	funcionario, err := h.funcionarios.FindByID(r.Context(), funcionarioID)
 	if errors.Is(err, repository.ErrNotFound) {
@@ -198,13 +258,13 @@ func (h *FrequenciaHandler) GerarPDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pdfBytes, err := h.gerarPDFBytes(r, funcionario, ano, mes)
+	pdfBytes, err := h.gerarPDFBytes(r, funcionario, ano, mes, recorte)
 	if err != nil {
 		response.ServerError(w, r, err, "erro ao gerar folha de frequência")
 		return
 	}
 
-	caminho := frequencia.PathPDF(funcionarioID, ano, mes)
+	caminho := frequencia.PathPDF(funcionarioID, ano, mes, recorte)
 	if err := h.storage.Save(caminho, pdfBytes); err != nil {
 		response.ServerError(w, r, err, "erro ao salvar folha de frequência")
 		return
@@ -216,11 +276,14 @@ func (h *FrequenciaHandler) GerarPDF(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.audit.Log(r, "criar", "frequencia_pdf", &id,
-		fmt.Sprintf("folha de %02d/%d gerada para %s", mes, ano, funcionario.Nome), nil)
+		fmt.Sprintf("folha de %s gerada para %s", descricaoPeriodoFuncionario(ano, mes, recorte), funcionario.Nome), nil)
 	response.JSON(w, http.StatusCreated, map[string]any{"id": id, "caminho": caminho})
 }
 
-func (h *FrequenciaHandler) gerarPDFBytes(r *http.Request, funcionario *models.Funcionario, ano, mes int) ([]byte, error) {
+// gerarPDFBytes monta a folha do mês inteiro (recorte vazio) ou só dos
+// dias do recorte — nesse caso o cabeçalho mostra "PERÍODO: DD/MM a
+// DD/MM" em vez do nome do mês.
+func (h *FrequenciaHandler) gerarPDFBytes(r *http.Request, funcionario *models.Funcionario, ano, mes int, recorte frequencia.Recorte) ([]byte, error) {
 	feriados, pontosFacultativos, err := h.feriadosDoAno(r, ano)
 	if err != nil {
 		return nil, fmt.Errorf("buscar feriados: %w", err)
@@ -229,8 +292,13 @@ func (h *FrequenciaHandler) gerarPDFBytes(r *http.Request, funcionario *models.F
 	if err != nil {
 		return nil, fmt.Errorf("buscar férias: %w", err)
 	}
-	dias := frequencia.MontarDiasDoMesComFerias(ano, mes, feriados, pontosFacultativos, ferias)
-	return frequencia.GerarFolhaFrequencia(funcionarioInfo(funcionario), ano, mes, dias)
+	if recorte.Vazio() {
+		dias := frequencia.MontarDiasDoMesComFerias(ano, mes, feriados, pontosFacultativos, ferias)
+		return frequencia.GerarFolhaFrequencia(funcionarioInfo(funcionario), ano, mes, dias)
+	}
+	inicio, fim := recorte.Datas(ano, mes)
+	dias := frequencia.MontarDiasDoIntervaloComFerias(inicio, fim, feriados, pontosFacultativos, ferias)
+	return frequencia.GerarFolhaFrequenciaPeriodo(funcionarioInfo(funcionario), ano, mes, recorte.Label(mes), dias)
 }
 
 // feriasDoMes devolve os intervalos de funcionario_ferias do funcionário
@@ -289,9 +357,15 @@ func (h *FrequenciaHandler) DownloadPDF(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	caminho := frequencia.PathPDF(funcionarioID, ano, mes)
+	recorte, err := recorteFuncionarioFromQuery(r, ano, mes)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	caminho := frequencia.PathPDF(funcionarioID, ano, mes, recorte)
 	if !h.storage.Exists(caminho) {
-		response.Error(w, http.StatusNotFound, "folha ainda não gerada para esse mês — peça a um admin/rh pra gerar primeiro")
+		response.Error(w, http.StatusNotFound, "folha ainda não gerada para esse período — peça a um admin/rh pra gerar primeiro")
 		return
 	}
 	data, err := h.storage.Read(caminho)
@@ -300,9 +374,9 @@ func (h *FrequenciaHandler) DownloadPDF(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	nomeArquivo := fmt.Sprintf("frequencia_%d_%04d-%02d.pdf", funcionarioID, ano, mes)
+	nomeArquivo := fmt.Sprintf("frequencia_%d_%04d-%02d%s.pdf", funcionarioID, ano, mes, recorte.Sufixo())
 	if funcionario, err := h.funcionarios.FindByID(r.Context(), funcionarioID); err == nil {
-		nomeArquivo = fmt.Sprintf("frequencia_%s_%04d-%02d.pdf", sanitizeNome(funcionario.Nome), ano, mes)
+		nomeArquivo = fmt.Sprintf("frequencia_%s_%04d-%02d%s.pdf", sanitizeNome(funcionario.Nome), ano, mes, recorte.Sufixo())
 	}
 
 	w.Header().Set("Content-Type", "application/pdf")
@@ -321,6 +395,19 @@ func periodoLabelEstagiario(mes int) string {
 	return fmt.Sprintf("21/%02d a 20/%02d", mes, mesFim)
 }
 
+// periodoEstagiario resolve o intervalo e o rótulo da folha de
+// estagiário: sem recorte, o período padrão "21 a 20" que começa em
+// `mes`/`ano` (ver frequencia.PeriodoEstagiario); com recorte, só os dias
+// escolhidos dentro do mês calendário `mes`/`ano`.
+func periodoEstagiario(ano, mes int, recorte frequencia.Recorte) (inicio, fim time.Time, label string) {
+	if recorte.Vazio() {
+		inicio, fim = frequencia.PeriodoEstagiario(ano, mes)
+		return inicio, fim, periodoLabelEstagiario(mes)
+	}
+	inicio, fim = recorte.Datas(ano, mes)
+	return inicio, fim, recorte.Label(mes)
+}
+
 // GerarPDFEstagiario espelha GerarPDF, mas pro período "21 a 20" de
 // estagiário (ver frequencia.PeriodoEstagiario) — admin/rh.
 func (h *FrequenciaHandler) GerarPDFEstagiario(w http.ResponseWriter, r *http.Request) {
@@ -330,6 +417,11 @@ func (h *FrequenciaHandler) GerarPDFEstagiario(w http.ResponseWriter, r *http.Re
 		return
 	}
 	ano, mes, err := anoMesFromQuery(r)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	recorte, err := recorteFromQuery(r, ano, mes)
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, err.Error())
 		return
@@ -345,13 +437,13 @@ func (h *FrequenciaHandler) GerarPDFEstagiario(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	pdfBytes, err := h.gerarPDFBytesEstagiario(r, estagiario, ano, mes)
+	pdfBytes, err := h.gerarPDFBytesEstagiario(r, estagiario, ano, mes, recorte)
 	if err != nil {
 		response.ServerError(w, r, err, "erro ao gerar folha de frequência")
 		return
 	}
 
-	caminho := frequencia.PathPDFEstagiario(estagiarioID, ano, mes)
+	caminho := frequencia.PathPDFEstagiario(estagiarioID, ano, mes, recorte)
 	if err := h.storage.Save(caminho, pdfBytes); err != nil {
 		response.ServerError(w, r, err, "erro ao salvar folha de frequência")
 		return
@@ -362,13 +454,14 @@ func (h *FrequenciaHandler) GerarPDFEstagiario(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	_, _, label := periodoEstagiario(ano, mes, recorte)
 	h.audit.Log(r, "criar", "frequencia_pdf_estagiario", &id,
-		fmt.Sprintf("folha do período %s/%d gerada para %s", periodoLabelEstagiario(mes), ano, estagiario.Nome), nil)
+		fmt.Sprintf("folha do período %s/%d gerada para %s", label, ano, estagiario.Nome), nil)
 	response.JSON(w, http.StatusCreated, map[string]any{"id": id, "caminho": caminho})
 }
 
-func (h *FrequenciaHandler) gerarPDFBytesEstagiario(r *http.Request, estagiario *models.Estagiario, ano, mes int) ([]byte, error) {
-	inicio, fim := frequencia.PeriodoEstagiario(ano, mes)
+func (h *FrequenciaHandler) gerarPDFBytesEstagiario(r *http.Request, estagiario *models.Estagiario, ano, mes int, recorte frequencia.Recorte) ([]byte, error) {
+	inicio, fim, label := periodoEstagiario(ano, mes, recorte)
 	feriados, pontosFacultativos, err := h.feriadosDoPeriodo(r, inicio, fim)
 	if err != nil {
 		return nil, fmt.Errorf("buscar feriados: %w", err)
@@ -379,7 +472,7 @@ func (h *FrequenciaHandler) gerarPDFBytesEstagiario(r *http.Request, estagiario 
 		return nil, fmt.Errorf("buscar férias: %w", err)
 	}
 	dias := frequencia.MontarDiasDoPeriodoComFerias(inicio, fim, feriados, pontosFacultativos, recessoInicio, recessoFinal, ferias)
-	return frequencia.GerarFolhaFrequenciaEstagiario(estagiarioInfo(estagiario), periodoLabelEstagiario(mes), ano, dias)
+	return frequencia.GerarFolhaFrequenciaEstagiario(estagiarioInfo(estagiario), label, ano, dias)
 }
 
 // feriasEstagiarioNoIntervalo espelha feriasDoMes (funcionário), mas pro
@@ -417,7 +510,13 @@ func (h *FrequenciaHandler) DownloadPDFEstagiario(w http.ResponseWriter, r *http
 		return
 	}
 
-	caminho := frequencia.PathPDFEstagiario(estagiarioID, ano, mes)
+	recorte, err := recorteFromQuery(r, ano, mes)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	caminho := frequencia.PathPDFEstagiario(estagiarioID, ano, mes, recorte)
 	if !h.storage.Exists(caminho) {
 		response.Error(w, http.StatusNotFound, "folha ainda não gerada para esse período — peça a um admin/rh pra gerar primeiro")
 		return
@@ -428,9 +527,9 @@ func (h *FrequenciaHandler) DownloadPDFEstagiario(w http.ResponseWriter, r *http
 		return
 	}
 
-	nomeArquivo := fmt.Sprintf("frequencia_estagiario_%d_%04d-%02d.pdf", estagiarioID, ano, mes)
+	nomeArquivo := fmt.Sprintf("frequencia_estagiario_%d_%04d-%02d%s.pdf", estagiarioID, ano, mes, recorte.Sufixo())
 	if estagiario, err := h.estagiarios.FindByID(r.Context(), estagiarioID); err == nil {
-		nomeArquivo = fmt.Sprintf("frequencia_%s_%04d-%02d.pdf", sanitizeNome(estagiario.Nome), ano, mes)
+		nomeArquivo = fmt.Sprintf("frequencia_%s_%04d-%02d%s.pdf", sanitizeNome(estagiario.Nome), ano, mes, recorte.Sufixo())
 	}
 
 	w.Header().Set("Content-Type", "application/pdf")
@@ -443,6 +542,11 @@ func (h *FrequenciaHandler) DownloadPDFEstagiario(w http.ResponseWriter, r *http
 // estagiários ativos de uma lotação num único ZIP — admin/rh.
 func (h *FrequenciaHandler) GerarZipEstagiario(w http.ResponseWriter, r *http.Request) {
 	ano, mes, err := anoMesFromQuery(r)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	recorte, err := recorteFromQuery(r, ano, mes)
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, err.Error())
 		return
@@ -482,12 +586,12 @@ func (h *FrequenciaHandler) GerarZipEstagiario(w http.ResponseWriter, r *http.Re
 	arquivos := make([]frequencia.ArquivoNoZip, 0, len(estagiarios))
 	usados := map[string]int{}
 	for _, e := range estagiarios {
-		pdfBytes, err := h.gerarPDFBytesEstagiario(r, e, ano, mes)
+		pdfBytes, err := h.gerarPDFBytesEstagiario(r, e, ano, mes, recorte)
 		if err != nil {
 			response.ServerError(w, r, err, "erro ao gerar folha de "+e.Nome)
 			return
 		}
-		caminho := frequencia.PathPDFEstagiario(e.ID, ano, mes)
+		caminho := frequencia.PathPDFEstagiario(e.ID, ano, mes, recorte)
 		if err := h.storage.Save(caminho, pdfBytes); err != nil {
 			response.ServerError(w, r, err, "erro ao salvar folha de "+e.Nome)
 			return
@@ -507,7 +611,7 @@ func (h *FrequenciaHandler) GerarZipEstagiario(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	caminhoZip := frequencia.PathZipEstagiario(setor, ano, mes)
+	caminhoZip := frequencia.PathZipEstagiario(setor, ano, mes, recorte)
 	if err := h.storage.Save(caminhoZip, zipBytes); err != nil {
 		response.ServerError(w, r, err, "erro ao salvar zip")
 		return
@@ -518,7 +622,7 @@ func (h *FrequenciaHandler) GerarZipEstagiario(w http.ResponseWriter, r *http.Re
 	// — ver ArquivoZip.Tipo, já existia na tabela sem handler nenhum
 	// setando um valor diferente de "frequencia" até agora).
 	tipo := "frequencia_estagiario"
-	mesStr := periodoLabelEstagiario(mes)
+	_, _, mesStr := periodoEstagiario(ano, mes, recorte)
 	anoStr := fmt.Sprintf("%d", ano)
 	nome := fmt.Sprintf("Frequência Estagiários %s - %s/%d", setor, mesStr, ano)
 	id, err := h.arquivosZip.Create(r.Context(), &models.ArquivoZip{
@@ -539,6 +643,11 @@ func (h *FrequenciaHandler) GerarZipEstagiario(w http.ResponseWriter, r *http.Re
 // não exista antes de empacotar. admin/rh.
 func (h *FrequenciaHandler) GerarZip(w http.ResponseWriter, r *http.Request) {
 	ano, mes, err := anoMesFromQuery(r)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	recorte, err := recorteFuncionarioFromQuery(r, ano, mes)
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, err.Error())
 		return
@@ -588,12 +697,12 @@ func (h *FrequenciaHandler) GerarZip(w http.ResponseWriter, r *http.Request) {
 	arquivos := make([]frequencia.ArquivoNoZip, 0, len(funcionarios))
 	usados := map[string]int{}
 	for _, f := range funcionarios {
-		pdfBytes, err := h.gerarPDFBytes(r, f, ano, mes)
+		pdfBytes, err := h.gerarPDFBytes(r, f, ano, mes, recorte)
 		if err != nil {
 			response.ServerError(w, r, err, "erro ao gerar folha de "+f.Nome)
 			return
 		}
-		caminho := frequencia.PathPDF(f.ID, ano, mes)
+		caminho := frequencia.PathPDF(f.ID, ano, mes, recorte)
 		if err := h.storage.Save(caminho, pdfBytes); err != nil {
 			response.ServerError(w, r, err, "erro ao salvar folha de "+f.Nome)
 			return
@@ -613,16 +722,21 @@ func (h *FrequenciaHandler) GerarZip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	caminhoZip := frequencia.PathZip(setor, ano, mes)
+	caminhoZip := frequencia.PathZip(setor, ano, mes, recorte)
 	if err := h.storage.Save(caminhoZip, zipBytes); err != nil {
 		response.ServerError(w, r, err, "erro ao salvar zip")
 		return
 	}
 
 	tipo := "frequencia"
+	// Sem recorte: "11" (mês), como sempre foi. Com recorte: "05/11 a
+	// 15/11" — mesmo formato do lote de estagiário.
 	mesStr := fmt.Sprintf("%02d", mes)
+	if !recorte.Vazio() {
+		mesStr = recorte.Label(mes)
+	}
 	anoStr := fmt.Sprintf("%d", ano)
-	nome := fmt.Sprintf("Frequência %s - %02d/%d", setor, mes, ano)
+	nome := fmt.Sprintf("Frequência %s - %s/%d", setor, mesStr, ano)
 	id, err := h.arquivosZip.Create(r.Context(), &models.ArquivoZip{
 		Mes: mesStr, Ano: &anoStr, Setor: &setor, Tipo: &tipo, Nome: &nome, CaminhoZip: caminhoZip,
 	})
@@ -632,7 +746,7 @@ func (h *FrequenciaHandler) GerarZip(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.audit.Log(r, "criar", "frequencia_zip", &id,
-		fmt.Sprintf("lote de %02d/%d gerado para %s (%d funcionários)", mes, ano, setor, len(funcionarios)), nil)
+		fmt.Sprintf("lote de %s gerado para %s (%d funcionários)", descricaoPeriodoFuncionario(ano, mes, recorte), setor, len(funcionarios)), nil)
 	response.JSON(w, http.StatusCreated, map[string]any{"id": id, "caminho": caminhoZip, "total_funcionarios": len(funcionarios)})
 }
 
@@ -711,7 +825,10 @@ func (h *FrequenciaHandler) DownloadZip(w http.ResponseWriter, r *http.Request) 
 		setor = *arquivo.Setor
 	}
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="frequencia_%s_%s.zip"`, setor, arquivo.Mes))
+	// arquivo.Mes pode ser um período ("05/11 a 15/11") — barra/espaço não
+	// podem ir crus no nome do arquivo.
+	mesArquivo := strings.NewReplacer("/", "-", " ", "_").Replace(arquivo.Mes)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="frequencia_%s_%s.zip"`, setor, mesArquivo))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }

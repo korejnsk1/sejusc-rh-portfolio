@@ -525,6 +525,24 @@ distinguíveis pelo campo `tipo`: `"frequencia"` (funcionário) ou
 `ano`/`mes` são opcionais em todas as rotas de frequência — padrão é o
 mês/ano atuais do servidor.
 
+### Intervalo de dias dentro do mês (`dia_inicio`/`dia_fim`)
+
+Todas as rotas de gerar/baixar acima (PDF e ZIP, funcionário e
+estagiário) aceitam também `?dia_inicio=&dia_fim=` (opcionais) para gerar
+a folha só de um intervalo de dias do mês `mes`/`ano` — ex.:
+`?ano=2026&mes=11&dia_inicio=5&dia_fim=15`. Regras:
+
+- Precisa valer `1 <= dia_inicio <= dia_fim <= último dia do mês` (`400` senão).
+  Só um dos dois informado → o outro assume o 1º/último dia do mês.
+- O cabeçalho da folha mostra `PERÍODO: 05/11 a 15/11` no lugar de `MÊS:`.
+- O arquivo gerado ganha o sufixo `_05-15` (ex.: `2026-11_05-15.pdf`), então
+  não sobrescreve a folha do mês inteiro — o `GET` de download precisa
+  receber os mesmos `dia_inicio`/`dia_fim` usados no `POST` de geração.
+- **Funcionário:** intervalo `1..último dia` é tratado como o mês inteiro (mesmo arquivo/cabeçalho).
+- **Estagiário:** o intervalo usa os dias do mês calendário `mes` e
+  **substitui** o período padrão "21 a 20".
+- No lote ZIP, o campo `mes` do registro passa a ser o rótulo do período (`"05/11 a 15/11"`).
+
 ## Gestão de usuários (só `admin`)
 
 ```jsonc

@@ -27,15 +27,19 @@ func NewStorage(baseDir string) *Storage {
 // folha de frequência individual — sempre o mesmo caminho pro mesmo
 // funcionário+mês+ano, então gerar de novo sobrescreve em vez de acumular
 // arquivos órfãos.
-func PathPDF(funcionarioID int64, ano, mes int) string {
-	return filepath.ToSlash(filepath.Join("frequencia", "pdf", fmt.Sprintf("%d", funcionarioID), fmt.Sprintf("%04d-%02d.pdf", ano, mes)))
+//
+// `recorte` (zero value = período padrão) entra no nome do arquivo — ver
+// Recorte.Sufixo — pra folha de um intervalo de dias não sobrescrever a do
+// mês inteiro. Vale o mesmo pras outras funções Path* abaixo.
+func PathPDF(funcionarioID int64, ano, mes int, recorte Recorte) string {
+	return filepath.ToSlash(filepath.Join("frequencia", "pdf", fmt.Sprintf("%d", funcionarioID), fmt.Sprintf("%04d-%02d%s.pdf", ano, mes, recorte.Sufixo())))
 }
 
 // PathZip monta o caminho relativo de um lote ZIP — inclui o setor no
 // nome (sanitizado) pra não colidir entre setores diferentes no mesmo mês.
-func PathZip(setor string, ano, mes int) string {
+func PathZip(setor string, ano, mes int, recorte Recorte) string {
 	safe := sanitizeFileComponent(setor)
-	return filepath.ToSlash(filepath.Join("frequencia", "zip", fmt.Sprintf("%04d-%02d_%s.zip", ano, mes, safe)))
+	return filepath.ToSlash(filepath.Join("frequencia", "zip", fmt.Sprintf("%04d-%02d%s_%s.zip", ano, mes, recorte.Sufixo(), safe)))
 }
 
 // PathPDFEstagiario/PathZipEstagiario espelham PathPDF/PathZip, num
@@ -43,13 +47,13 @@ func PathZip(setor string, ano, mes int) string {
 // porque o id de um estagiário e o de um funcionário são sequências
 // independentes (podem colidir), e um lote de estagiários do mesmo
 // setor/mês de um lote de funcionários não pode sobrescrever o outro.
-func PathPDFEstagiario(estagiarioID int64, ano, mes int) string {
-	return filepath.ToSlash(filepath.Join("frequencia", "pdf-estagiario", fmt.Sprintf("%d", estagiarioID), fmt.Sprintf("%04d-%02d.pdf", ano, mes)))
+func PathPDFEstagiario(estagiarioID int64, ano, mes int, recorte Recorte) string {
+	return filepath.ToSlash(filepath.Join("frequencia", "pdf-estagiario", fmt.Sprintf("%d", estagiarioID), fmt.Sprintf("%04d-%02d%s.pdf", ano, mes, recorte.Sufixo())))
 }
 
-func PathZipEstagiario(setor string, ano, mes int) string {
+func PathZipEstagiario(setor string, ano, mes int, recorte Recorte) string {
 	safe := sanitizeFileComponent(setor)
-	return filepath.ToSlash(filepath.Join("frequencia", "zip-estagiario", fmt.Sprintf("%04d-%02d_%s.zip", ano, mes, safe)))
+	return filepath.ToSlash(filepath.Join("frequencia", "zip-estagiario", fmt.Sprintf("%04d-%02d%s_%s.zip", ano, mes, recorte.Sufixo(), safe)))
 }
 
 func (s *Storage) Save(relPath string, data []byte) error {

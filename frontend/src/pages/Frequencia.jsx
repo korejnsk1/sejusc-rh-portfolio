@@ -35,6 +35,9 @@ const MONTHS = [
   "Dezembro",
 ]
 
+const pad2 = (n) => String(n).padStart(2, "0")
+const ultimoDiaDoMes = (ano, mes) => new Date(ano, mes, 0).getDate()
+
 const CURRENT_YEAR = new Date().getFullYear()
 const YEAR_OPTIONS = [CURRENT_YEAR - 1, CURRENT_YEAR, CURRENT_YEAR + 1]
 const ZIP_LIMIT = 5
@@ -90,6 +93,12 @@ export function Frequencia() {
   const now = new Date()
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth() + 1)
+  // "mes" = período padrão (mês inteiro pra servidor, 21 a 20 pra
+  // estagiário); "intervalo" = só os dias diaInicio..diaFim do mês
+  // selecionado (backend: ?dia_inicio=&dia_fim=).
+  const [periodoTipo, setPeriodoTipo] = useState("mes")
+  const [diaInicio, setDiaInicio] = useState(1)
+  const [diaFim, setDiaFim] = useState(() => ultimoDiaDoMes(now.getFullYear(), now.getMonth() + 1))
   const [gerarPor, setGerarPor] = useState("setores")
   const [sectorSearch, setSectorSearch] = useState("")
   const [employeeSearch, setEmployeeSearch] = useState("")
@@ -108,6 +117,25 @@ export function Frequencia() {
   const [estagiarios, setEstagiarios] = useState([])
   const [loadingEstagiarios, setLoadingEstagiarios] = useState(true)
   const [setoresList, setSetoresList] = useState([])
+
+  const ultimoDia = ultimoDiaDoMes(year, month)
+  const intervalo = periodoTipo === "intervalo"
+
+  // Ao trocar de mês/ano o intervalo pode ficar fora do mês novo (ex.:
+  // 31 → fevereiro) — encosta no último dia válido.
+  useEffect(() => {
+    setDiaInicio((d) => Math.min(d, ultimoDia))
+    setDiaFim((d) => Math.min(d, ultimoDia))
+  }, [ultimoDia])
+
+  // Parâmetros de período enviados em todas as rotas de frequência.
+  const periodParams = useMemo(
+    () => (intervalo ? { ano: year, mes: month, dia_inicio: diaInicio, dia_fim: diaFim } : { ano: year, mes: month }),
+    [intervalo, year, month, diaInicio, diaFim],
+  )
+  const periodoTexto = intervalo
+    ? `${pad2(diaInicio)} a ${pad2(diaFim)} de ${MONTHS[month - 1]}/${year}`
+    : `${MONTHS[month - 1]}/${year}`
 
   useEffect(() => {
     // Esta tela precisa de TODOS os servidores ativos de uma vez (contagem
@@ -294,14 +322,14 @@ export function Frequencia() {
       for (const setorId of selectedSectors) {
         const nome = setoresList.find((s) => s.id === setorId)?.nome ?? `#${setorId}`
         try {
-          await frequenciaApi.gerarZip({ ano: year, mes: month, setor_id: setorId })
+          await frequenciaApi.gerarZip({ ...periodParams, setor_id: setorId })
           ok++
         } catch (error) {
           toast.error(`${nome}: ${error.message || "falha ao gerar"}`)
         }
       }
       setGenerating(false)
-      if (ok > 0) toast.success(`${ok} lote(s) de ${MONTHS[month - 1]}/${year} gerado(s) com sucesso.`)
+      if (ok > 0) toast.success(`${ok} lote(s) de ${periodoTexto} gerado(s) com sucesso.`)
       setSelectedSectors(new Set())
       setZipOffset(0)
       fetchZipList()
@@ -319,8 +347,8 @@ export function Frequencia() {
           // por setor (que fica listado em "Lotes gerados" pra baixar
           // depois), a folha individual não aparece em lugar nenhum da
           // tela, então precisa vir pro usuário na hora.
-          await frequenciaApi.gerarPDF(id, { ano: year, mes: month })
-          const { blob, filename } = await frequenciaApi.baixarPDF(id, { ano: year, mes: month })
+          await frequenciaApi.gerarPDF(id, periodParams)
+          const { blob, filename } = await frequenciaApi.baixarPDF(id, periodParams)
           saveBlob(blob, filename)
           ok++
         } catch (error) {
@@ -328,7 +356,7 @@ export function Frequencia() {
         }
       }
       setGenerating(false)
-      if (ok > 0) toast.success(`${ok} folha(s) de ${MONTHS[month - 1]}/${year} gerada(s) e baixada(s).`)
+      if (ok > 0) toast.success(`${ok} folha(s) de ${periodoTexto} gerada(s) e baixada(s).`)
       setSelectedEmployees(new Set())
     } else {
       if (selectedInterns.size === 0) {
@@ -340,8 +368,8 @@ export function Frequencia() {
       for (const id of selectedInterns) {
         const estagiario = estagiarios.find((e) => e.id === id)
         try {
-          await frequenciaApi.gerarPDFEstagiario(id, { ano: year, mes: month })
-          const { blob, filename } = await frequenciaApi.baixarPDFEstagiario(id, { ano: year, mes: month })
+          await frequenciaApi.gerarPDFEstagiario(id, periodParams)
+          const { blob, filename } = await frequenciaApi.baixarPDFEstagiario(id, periodParams)
           saveBlob(blob, filename)
           ok++
         } catch (error) {
@@ -349,7 +377,7 @@ export function Frequencia() {
         }
       }
       setGenerating(false)
-      if (ok > 0) toast.success(`${ok} folha(s) de ${MONTHS[month - 1]}/${year} gerada(s) e baixada(s).`)
+      if (ok > 0) toast.success(`${ok} folha(s) de ${periodoTexto} gerada(s) e baixada(s).`)
       setSelectedInterns(new Set())
     }
   }
@@ -361,8 +389,8 @@ export function Frequencia() {
         // Gera (ou regenera) a folha antes de baixar — o GET sozinho dá
         // 404 quando a folha ainda não foi gerada pra esse mês, e
         // regenerar é barato e sempre reflete os dados atuais.
-        await frequenciaApi.gerarPDF(funcionario.id, { ano: year, mes: month })
-        const { blob, filename } = await frequenciaApi.baixarPDF(funcionario.id, { ano: year, mes: month })
+        await frequenciaApi.gerarPDF(funcionario.id, periodParams)
+        const { blob, filename } = await frequenciaApi.baixarPDF(funcionario.id, periodParams)
         saveBlob(blob, filename)
       } catch (error) {
         toast.error(error.message || "Não foi possível baixar a folha.")
@@ -370,15 +398,15 @@ export function Frequencia() {
         setDownloadingId(null)
       }
     },
-    [year, month],
+    [periodParams],
   )
 
   const handleDownloadEstagiario = useCallback(
     async (estagiario) => {
       setDownloadingId(`e-${estagiario.id}`)
       try {
-        await frequenciaApi.gerarPDFEstagiario(estagiario.id, { ano: year, mes: month })
-        const { blob, filename } = await frequenciaApi.baixarPDFEstagiario(estagiario.id, { ano: year, mes: month })
+        await frequenciaApi.gerarPDFEstagiario(estagiario.id, periodParams)
+        const { blob, filename } = await frequenciaApi.baixarPDFEstagiario(estagiario.id, periodParams)
         saveBlob(blob, filename)
       } catch (error) {
         toast.error(error.message || "Não foi possível baixar a folha.")
@@ -386,7 +414,7 @@ export function Frequencia() {
         setDownloadingId(null)
       }
     },
-    [year, month],
+    [periodParams],
   )
 
   async function handleDownloadZip(item) {
@@ -445,11 +473,68 @@ export function Frequencia() {
 
           {canWrite && (
             <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-semibold text-[var(--color-text-muted)]">Período</span>
+              <RadioGroup
+                name="periodo-tipo"
+                options={[
+                  { value: "mes", label: gerarPor === "estagiarios" ? "Padrão (21 a 20)" : "Mês inteiro" },
+                  { value: "intervalo", label: "Intervalo de dias" },
+                ]}
+                value={periodoTipo}
+                onChange={setPeriodoTipo}
+              />
+            </div>
+          )}
+
+          {canWrite && intervalo && (
+            <>
+              <label className={`w-24 ${FIELD_LABEL}`}>
+                <span>Do dia</span>
+                <div className={FIELD_WRAP}>
+                  <select
+                    value={diaInicio}
+                    onChange={(event) => setDiaInicio(Number(event.target.value))}
+                    className={FIELD_INPUT}
+                  >
+                    {Array.from({ length: diaFim }, (_, i) => i + 1).map((d) => (
+                      <option key={d} value={d}>
+                        {pad2(d)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </label>
+
+              <label className={`w-24 ${FIELD_LABEL}`}>
+                <span>Até o dia</span>
+                <div className={FIELD_WRAP}>
+                  <select value={diaFim} onChange={(event) => setDiaFim(Number(event.target.value))} className={FIELD_INPUT}>
+                    {Array.from({ length: ultimoDia - diaInicio + 1 }, (_, i) => diaInicio + i).map((d) => (
+                      <option key={d} value={d}>
+                        {pad2(d)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </label>
+            </>
+          )}
+
+          {canWrite && (
+            <div className="flex flex-col gap-1.5">
               <span className="text-xs font-semibold text-[var(--color-text-muted)]">Gerar por</span>
               <RadioGroup name="gerar-por" options={GERAR_POR_OPTIONS} value={gerarPor} onChange={setGerarPor} />
             </div>
           )}
         </div>
+
+        {canWrite && intervalo && (
+          <p className="mt-3 text-xs text-[var(--color-text-muted)]">
+            A folha será gerada de {pad2(diaInicio)}/{pad2(month)} a {pad2(diaFim)}/{pad2(month)}/{year} (
+            {diaFim - diaInicio + 1} dia{diaFim - diaInicio === 0 ? "" : "s"}).
+            {gerarPor === "estagiarios" && " Para estagiários, o intervalo substitui o período padrão de 21 a 20."}
+          </p>
+        )}
       </Card>
 
       <Card

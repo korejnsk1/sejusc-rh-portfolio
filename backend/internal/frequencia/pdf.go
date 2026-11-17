@@ -102,6 +102,15 @@ const (
 // folga. desenharCabecalhoTabela e a caixa de assinatura têm quebra de
 // página de segurança, mas o objetivo é nunca precisar dela.
 func GerarFolhaFrequencia(info FuncionarioInfo, ano, mes int, dias []Dia) ([]byte, error) {
+	return GerarFolhaFrequenciaPeriodo(info, ano, mes, "", dias)
+}
+
+// GerarFolhaFrequenciaPeriodo espelha GerarFolhaFrequencia, mas quando
+// `periodoLabel` não é vazio (folha de um recorte de dias do mês — ver
+// Recorte.Label) o cabeçalho mostra "PERÍODO: DD/MM a DD/MM" no lugar de
+// "MÊS: <nome do mês>", igual à folha de estagiário. `dias` deve conter só
+// os dias do recorte.
+func GerarFolhaFrequenciaPeriodo(info FuncionarioInfo, ano, mes int, periodoLabel string, dias []Dia) ([]byte, error) {
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetMargins(margemEsq, topoConteudo, margemDir)
 	pdf.SetAutoPageBreak(false, 0)                      // paginação manual — precisa redesenhar o timbrado a cada página
@@ -114,7 +123,7 @@ func GerarFolhaFrequencia(info FuncionarioInfo, ano, mes int, dias []Dia) ([]byt
 	})
 
 	pdf.AddPage()
-	desenharCabecalhoInfo(pdf, tr, info, ano, mes)
+	desenharCabecalhoInfo(pdf, tr, info, ano, mes, periodoLabel)
 	y := desenharCabecalhoTabela(pdf, tr, pdf.GetY())
 
 	const rowH = 5.0
@@ -143,7 +152,7 @@ func GerarFolhaFrequencia(info FuncionarioInfo, ano, mes int, dias []Dia) ([]byt
 // não tem mais a coluna "Horário" por dia que a versão anterior tinha.
 var colunasTabela = [9]float64{11, 15.5, 30.5, 15.5, 30.5, 15.5, 30.5, 15.5, 30.5}
 
-func desenharCabecalhoInfo(pdf *fpdf.Fpdf, tr func(string) string, info FuncionarioInfo, ano, mes int) {
+func desenharCabecalhoInfo(pdf *fpdf.Fpdf, tr func(string) string, info FuncionarioInfo, ano, mes int, periodoLabel string) {
 	pdf.SetY(topoConteudo)
 	pdf.SetX(margemEsq)
 	pdf.SetTextColor(0, 0, 0)
@@ -156,9 +165,16 @@ func desenharCabecalhoInfo(pdf *fpdf.Fpdf, tr func(string) string, info Funciona
 	pdf.SetFillColor(corTituloR, corTituloG, corTituloB)
 	pdf.CellFormat(110, h, tr("FREQUÊNCIA MENSAL"), "1", 0, "C", true, 0, "")
 	pdf.SetFillColor(255, 255, 255)
-	pdf.CellFormat(14, h, tr("MÊS:"), "1", 0, "L", false, 0, "")
-	pdf.SetFont("Helvetica", "", 8)
-	pdf.CellFormat(26, h, tr(meses[mes]), "1", 0, "L", false, 0, "")
+	if periodoLabel != "" {
+		// Mesmas larguras do cabeçalho de estagiário (18+22 = 14+26).
+		pdf.CellFormat(18, h, tr("PERÍODO:"), "1", 0, "L", false, 0, "")
+		pdf.SetFont("Helvetica", "", 8)
+		pdf.CellFormat(22, h, tr(periodoLabel), "1", 0, "L", false, 0, "")
+	} else {
+		pdf.CellFormat(14, h, tr("MÊS:"), "1", 0, "L", false, 0, "")
+		pdf.SetFont("Helvetica", "", 8)
+		pdf.CellFormat(26, h, tr(meses[mes]), "1", 0, "L", false, 0, "")
+	}
 	pdf.SetFont("Helvetica", "B", 8)
 	pdf.CellFormat(13, h, tr("ANO:"), "1", 0, "L", false, 0, "")
 	pdf.SetFont("Helvetica", "", 8)
