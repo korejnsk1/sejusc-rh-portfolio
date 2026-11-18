@@ -33,6 +33,7 @@ const (
 	SituacaoLicencaMaternidade Situacao = "licenca_maternidade"
 	SituacaoLicencaPaternidade Situacao = "licenca_paternidade"
 	SituacaoLicencaMedica      Situacao = "licenca_medica"
+	SituacaoLicencaEspecial    Situacao = "licenca_especial"
 )
 
 // Dia é uma linha da grade de dias do mês.

@@ -345,6 +345,8 @@ func situacaoLabel(s Situacao) string {
 		return "LICENÇA PATERNIDADE"
 	case SituacaoLicencaMedica:
 		return "LICENÇA MÉDICA"
+	case SituacaoLicencaEspecial:
+		return "LICENÇA ESPECIAL"
 	default:
 		return ""
 	}

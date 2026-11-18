@@ -16,6 +16,7 @@ const TIPO_FERIAS_LABELS = {
   licenca_maternidade: "Licença maternidade",
   licenca_paternidade: "Licença paternidade",
   licenca_medica: "Licença médica",
+  licenca_especial: "Licença especial",
 }
 const TIPO_FERIAS_OPTIONS = Object.entries(TIPO_FERIAS_LABELS).map(([value, label]) => ({ value, label }))
 

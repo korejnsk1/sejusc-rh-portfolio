@@ -177,7 +177,7 @@ func (h *FuncionarioSubrecursosHandler) CreateFerias(w http.ResponseWriter, r *h
 		f.Tipo = "ferias"
 	}
 	if !models.TipoFeriasValido(f.Tipo) {
-		response.Error(w, http.StatusBadRequest, `tipo inválido: use "ferias", "licenca_maternidade", "licenca_paternidade" ou "licenca_medica"`)
+		response.Error(w, http.StatusBadRequest, `tipo inválido: use "ferias", "licenca_maternidade", "licenca_paternidade", "licenca_medica" ou "licenca_especial"`)
 		return
 	}
 	f.FuncionarioID = funcionarioID

@@ -42,7 +42,7 @@ type FuncionarioFerias struct {
 // antes de chamar isto, ver handlers).
 func TipoFeriasValido(tipo string) bool {
 	switch tipo {
-	case "ferias", "licenca_maternidade", "licenca_paternidade", "licenca_medica":
+	case "ferias", "licenca_maternidade", "licenca_paternidade", "licenca_medica", "licenca_especial":
 		return true
 	default:
 		return false

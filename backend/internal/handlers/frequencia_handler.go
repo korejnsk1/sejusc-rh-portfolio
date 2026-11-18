@@ -338,6 +338,8 @@ func situacaoDoTipoFerias(tipo string) frequencia.Situacao {
 		return frequencia.SituacaoLicencaPaternidade
 	case "licenca_medica":
 		return frequencia.SituacaoLicencaMedica
+	case "licenca_especial":
+		return frequencia.SituacaoLicencaEspecial
 	default:
 		return frequencia.SituacaoFerias
 	}
