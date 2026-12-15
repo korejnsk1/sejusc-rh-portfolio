@@ -104,7 +104,7 @@ export function Templates() {
   return (
     <Card
       title="Templates de documento"
-      description="Modelos .docx com placeholders ({{nome}}, {{cpf}}, {{cargo}}, {{setor}}, {{matricula}}, {{data_atual}}...) usados pra gerar declarações, atestados e ofícios a partir da ficha de um funcionário ou estagiário."
+      description="Modelos .docx com placeholders ({{nome}}, {{cpf}}, {{cargo}}, {{setor}}, {{lotacao}}, {{matricula}}, {{ano}}, {{data_atual}}...) usados pra gerar declarações, atestados e ofícios a partir da ficha de um funcionário ou estagiário."
     >
       {canWrite && (
         <form onSubmit={handleUpload} className="mb-5 flex flex-wrap items-end gap-3">

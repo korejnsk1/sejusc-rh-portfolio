@@ -268,7 +268,10 @@ ser repetido quantas vezes quiser, sempre com os dados mais atuais.
 | `GET /api/document-templates` | qualquer autenticado | lista templates (sem o `.docx` em si) |
 | `POST /api/document-templates` | admin/rh | upload — `multipart/form-data` |
 | `DELETE /api/document-templates/{id}` | admin/rh | exclusão física (sem soft-delete — nada referencia um template por FK) |
-| `GET /api/document-templates/{id}/gerar` (`?tipo_pessoa=&pessoa_id=`) | qualquer autenticado | gera o `.docx` preenchido e devolve pra download |
+| `GET /api/document-templates/{id}/gerar` (`?tipo_pessoa=&pessoa_id=&ano=`) | qualquer autenticado | gera o `.docx` preenchido e devolve pra download |
+| `POST /api/document-templates/{id}/gerar-lote` | admin/rh | gera o mesmo modelo pra várias pessoas e devolve um `.zip` |
+
+O modelo "Declaração Anual de Bens" já vem cadastrado (migration 000013).
 
 `POST /api/document-templates` — campos do form (multipart):
 - `arquivo` (obrigatório): o `.docx` do modelo. Rejeitado (`400`) se não
@@ -284,11 +287,22 @@ Limite: até **5 MiB**, só `.docx`.
 `GET /api/document-templates/{id}/gerar` — query params:
 - `tipo_pessoa` (obrigatório): `"funcionario"` ou `"estagiario"`.
 - `pessoa_id` (obrigatório): id do funcionário/estagiário.
+- `ano` (opcional, padrão: ano atual): valor de `{{ano}}`.
 
 Resposta: o `.docx` gerado (`Content-Type:
 application/vnd.openxmlformats-officedocument.wordprocessingml.document`,
 `Content-Disposition: attachment`), não o envelope `{data}` de costume —
 mesmo padrão de `GET /api/funcionarios/{id}/frequencia`.
+
+`POST /api/document-templates/{id}/gerar-lote` — corpo JSON:
+
+```jsonc
+{ "tipo_pessoa": "funcionario", "pessoa_ids": [1, 2, 3], "ano": 2027 } // ano opcional
+```
+
+Até 2000 pessoas por lote; ids repetidos são ignorados. Resposta: um `.zip`
+(`application/zip`) com um `.docx` por pessoa. Se algum id não existir,
+responde `404` dizendo qual e não gera nada.
 
 Placeholders disponíveis hoje (comparação case-insensitive —
 `{{NOME}}` e `{{nome}}` são equivalentes):
@@ -304,6 +318,8 @@ Placeholders disponíveis hoje (comparação case-insensitive —
 | `{{vinculo}}` | ✅ (rótulo: "Efetivo"/"Em Comissão") | — |
 | `{{curso}}` | — | ✅ |
 | `{{data_atual}}` | ✅ (data da geração, `dd/mm/aaaa`) | ✅ |
+| `{{ano}}` | ✅ (ano de referência informado, ou o atual) | ✅ |
+| `{{lotacao}}` | ✅ (`EXECUTIVA/SETOR`, ex.: `SECEX/GERH`) | ✅ |
 
 **Só funcionário** (adicionados 18/08/2026, motivados por uma Ficha
 Funcional real trazida pelo usuário — ver BACKLOG.md item 3):

@@ -1,9 +1,13 @@
 package handlers
 
 import (
+	"archive/zip"
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -153,6 +157,48 @@ func (h *DocumentTemplateHandler) Delete(w http.ResponseWriter, r *http.Request)
 type gerarDocumentoRequest struct {
 	TipoPessoa string // "funcionario" | "estagiario"
 	PessoaID   int64
+	Ano        int // valor de {{ano}}
+}
+
+// anoDocumento valida o ano de referência ({{ano}}) — zero/ausente vira o
+// ano atual. Parametrizável porque um documento anual costuma ser
+// preparado em dezembro já com o ano seguinte.
+func anoDocumento(ano int) (int, error) {
+	if ano == 0 {
+		return time.Now().Year(), nil
+	}
+	if ano < 2000 || ano > 2100 {
+		return 0, errors.New("ano inválido")
+	}
+	return ano, nil
+}
+
+// errPessoaNaoEncontrada distingue "id não existe" (404) de falha de
+// banco (500) em valoresParaGeracao.
+var errPessoaNaoEncontrada = errors.New("não encontrado")
+
+// buscarTemplate carrega o template; ok=false significa que a resposta de
+// erro (404/500) já foi escrita.
+func (h *DocumentTemplateHandler) buscarTemplate(w http.ResponseWriter, r *http.Request, id int64) (tpl *models.DocumentTemplate, ok bool) {
+	tpl, err := h.templates.FindByID(r.Context(), id)
+	if errors.Is(err, repository.ErrNotFound) {
+		response.Error(w, http.StatusNotFound, "template não encontrado")
+		return nil, false
+	}
+	if err != nil {
+		response.ServerError(w, r, err, "erro ao buscar template")
+		return nil, false
+	}
+	return tpl, true
+}
+
+// responderErroValores traduz um erro de valoresParaGeracao em resposta.
+func responderErroValores(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, errPessoaNaoEncontrada) {
+		response.Error(w, http.StatusNotFound, err.Error())
+		return
+	}
+	response.ServerError(w, r, err, "erro ao buscar dados para o documento")
 }
 
 // Gerar substitui os placeholders do template pelos dados do
@@ -185,20 +231,26 @@ func (h *DocumentTemplateHandler) Gerar(w http.ResponseWriter, r *http.Request) 
 		response.Error(w, http.StatusBadRequest, "pessoa_id é obrigatório")
 		return
 	}
-
-	tpl, err := h.templates.FindByID(r.Context(), templateID)
-	if errors.Is(err, repository.ErrNotFound) {
-		response.Error(w, http.StatusNotFound, "template não encontrado")
+	if v := r.URL.Query().Get("ano"); v != "" {
+		if req.Ano, err = strconv.Atoi(v); err != nil {
+			response.Error(w, http.StatusBadRequest, "ano inválido")
+			return
+		}
+	}
+	if req.Ano, err = anoDocumento(req.Ano); err != nil {
+		response.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err != nil {
-		response.ServerError(w, r, err, "erro ao buscar template")
-		return
-	}
 
-	valores, nomePessoa, ok := h.valoresParaGeracao(w, r, req)
+	tpl, ok := h.buscarTemplate(w, r, templateID)
 	if !ok {
-		return // resposta de erro (404/500) já escrita por valoresParaGeracao
+		return
+	}
+
+	valores, nomePessoa, err := h.valoresParaGeracao(r.Context(), req, map[int64]string{})
+	if err != nil {
+		responderErroValores(w, r, err)
+		return
 	}
 
 	resultado, err := doctemplate.Gerar(tpl.Conteudo, valores)
@@ -217,46 +269,196 @@ func (h *DocumentTemplateHandler) Gerar(w http.ResponseWriter, r *http.Request) 
 	_, _ = w.Write(resultado.Documento)
 }
 
-// valoresParaGeracao busca o funcionário/estagiário e monta o map de
-// placeholders disponíveis. `ok=false` significa que a resposta de erro
-// (404/500) já foi escrita — mesmo padrão de
-// DocumentoHandler.funcionarioExists/estagiarioExists — o chamador só
-// precisa retornar nesse caso, sem escrever nada mais.
-func (h *DocumentTemplateHandler) valoresParaGeracao(
-	w http.ResponseWriter, r *http.Request, req gerarDocumentoRequest,
-) (valores map[string]string, nomePessoa string, ok bool) {
-	hoje := time.Now().Format("02/01/2006")
+// maxPessoasPorLote limita um lote — folga sobre o quadro inteiro da
+// secretaria, só pra uma requisição malformada não varrer o banco.
+const maxPessoasPorLote = 2000
 
-	if req.TipoPessoa == "funcionario" {
-		f, err := h.funcionarios.FindByID(r.Context(), req.PessoaID)
-		if errors.Is(err, repository.ErrNotFound) {
-			response.Error(w, http.StatusNotFound, "funcionário não encontrado")
-			return nil, "", false
+type gerarLoteRequest struct {
+	TipoPessoa string  `json:"tipo_pessoa"`
+	PessoaIDs  []int64 `json:"pessoa_ids"`
+	Ano        int     `json:"ano"`
+}
+
+// GerarLote gera o mesmo template pra várias pessoas e devolve um .zip
+// com um .docx por pessoa. Como Gerar, não persiste nada; é POST só porque
+// a lista de ids não cabe com segurança numa query string.
+//
+// Os dados de todo mundo são buscados ANTES de começar a responder, então
+// qualquer problema (id inexistente, banco fora) ainda sai como erro JSON.
+// Os documentos, sim, vão direto pra resposta um a um: manter o lote
+// inteiro em memória não é viável com templates de vários MB.
+func (h *DocumentTemplateHandler) GerarLote(w http.ResponseWriter, r *http.Request) {
+	templateID, err := parseIDParam(r)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+	var req gerarLoteRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "corpo da requisição inválido")
+		return
+	}
+	if req.TipoPessoa != "funcionario" && req.TipoPessoa != "estagiario" {
+		response.Error(w, http.StatusBadRequest, "tipo_pessoa precisa ser \"funcionario\" ou \"estagiario\"")
+		return
+	}
+	if len(req.PessoaIDs) == 0 {
+		response.Error(w, http.StatusBadRequest, "pessoa_ids é obrigatório")
+		return
+	}
+	if len(req.PessoaIDs) > maxPessoasPorLote {
+		response.Error(w, http.StatusBadRequest, fmt.Sprintf("máximo de %d pessoas por lote", maxPessoasPorLote))
+		return
+	}
+	ano, err := anoDocumento(req.Ano)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	tpl, ok := h.buscarTemplate(w, r, templateID)
+	if !ok {
+		return
+	}
+
+	type item struct {
+		nomeArquivo string
+		valores     map[string]string
+	}
+	itens := make([]item, 0, len(req.PessoaIDs))
+	ids := make([]int64, 0, len(req.PessoaIDs))
+	vistos := map[int64]bool{}
+	nomesUsados := map[string]int{}
+	executivas := map[int64]string{}
+	for _, id := range req.PessoaIDs {
+		if vistos[id] {
+			continue
 		}
+		vistos[id] = true
+		valores, nome, err := h.valoresParaGeracao(r.Context(),
+			gerarDocumentoRequest{TipoPessoa: req.TipoPessoa, PessoaID: id, Ano: ano}, executivas)
 		if err != nil {
-			response.ServerError(w, r, err, "erro ao buscar funcionário")
-			return nil, "", false
+			responderErroValores(w, r, err)
+			return
 		}
+		ids = append(ids, id)
+		itens = append(itens, item{nomeArquivo: nomeArquivoUnico(nome, nomesUsados) + ".docx", valores: valores})
+	}
 
-		var executivaPasta string
-		if f.SetorID != nil {
-			executivaPasta, err = h.setores.ResolverExecutivaPasta(r.Context(), *f.SetorID)
-			if err != nil {
-				response.ServerError(w, r, err, "erro ao resolver executiva/pasta do funcionário")
-				return nil, "", false
+	// O primeiro documento é gerado antes dos cabeçalhos: se o template
+	// estiver com problema, quebra aqui, ainda com resposta de erro.
+	doc, err := doctemplate.Gerar(tpl.Conteudo, itens[0].valores)
+	if err != nil {
+		response.ServerError(w, r, err, "erro ao gerar documento")
+		return
+	}
+
+	// Só ids (nunca dados das pessoas) — ver a regra no pacote audit.
+	h.audit.Log(r, "gerar", "document_template", &templateID,
+		fmt.Sprintf("lote de %d documento(s) gerado a partir do template %q", len(itens), tpl.Nome),
+		map[string]any{"tipo_pessoa": req.TipoPessoa, "pessoa_ids": ids, "ano": ano})
+
+	// O WriteTimeout padrão (30s, ver server.New) é curto pra um lote
+	// grande numa conexão lenta. Sem suporte no ResponseWriter (testes),
+	// segue com o padrão.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(5 * time.Minute))
+
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s_%d.zip"`, limparNomeArquivo(tpl.Nome), ano))
+	w.WriteHeader(http.StatusOK)
+
+	zw := zip.NewWriter(w)
+	for i, it := range itens {
+		if i > 0 {
+			if doc, err = doctemplate.Gerar(tpl.Conteudo, it.valores); err != nil {
+				break
 			}
 		}
-
-		beneficiarios, err := h.beneficiarios.ListByFuncionario(r.Context(), f.ID)
+		var f io.Writer
+		// Store: .docx já é comprimido, comprimir de novo só gasta CPU.
+		f, err = zw.CreateHeader(&zip.FileHeader{Name: it.nomeArquivo, Method: zip.Store, Modified: time.Now()})
 		if err != nil {
-			response.ServerError(w, r, err, "erro ao buscar beneficiários do funcionário")
-			return nil, "", false
+			break
+		}
+		if _, err = f.Write(doc.Documento); err != nil {
+			break
+		}
+	}
+	if err == nil {
+		err = zw.Close()
+	}
+	if err != nil {
+		// O 200 já foi enviado: derruba a conexão pra o navegador tratar
+		// como download falho, em vez de salvar um .zip truncado.
+		slog.Error("document_template: lote interrompido", "erro", err, "template_id", templateID)
+		panic(http.ErrAbortHandler)
+	}
+}
+
+// executivaDoSetor resolve a executiva/pasta de um setor, guardando em
+// `cache` — num lote, muita gente divide o mesmo setor.
+func (h *DocumentTemplateHandler) executivaDoSetor(ctx context.Context, setorID *int64, cache map[int64]string) (string, error) {
+	if setorID == nil {
+		return "", nil
+	}
+	if nome, ok := cache[*setorID]; ok {
+		return nome, nil
+	}
+	nome, err := h.setores.ResolverExecutivaPasta(ctx, *setorID)
+	if err != nil {
+		return "", fmt.Errorf("resolver executiva/pasta: %w", err)
+	}
+	cache[*setorID] = nome
+	return nome, nil
+}
+
+// formatarLotacao monta "EXECUTIVA/SETOR" (ex.: "SECEX/GERH"), o formato
+// usado nos formulários do RH. Não repete a executiva quando o próprio
+// setor já é de topo, nem quando o nome cadastrado já a traz (herança do
+// texto livre do V3, ex.: "SECID/PAC Alvorada").
+func formatarLotacao(executiva, setor string) string {
+	if executiva == "" || setor == "" || strings.EqualFold(executiva, setor) ||
+		strings.HasPrefix(strings.ToUpper(setor), strings.ToUpper(executiva)+"/") {
+		return setor
+	}
+	return executiva + "/" + setor
+}
+
+// valoresParaGeracao busca o funcionário/estagiário e monta o map de
+// placeholders disponíveis. Devolve errPessoaNaoEncontrada (embrulhado,
+// com mensagem pronta pro usuário) se o id não existe. `executivas` é o
+// cache de executivaDoSetor.
+func (h *DocumentTemplateHandler) valoresParaGeracao(
+	ctx context.Context, req gerarDocumentoRequest, executivas map[int64]string,
+) (valores map[string]string, nomePessoa string, err error) {
+	hoje := time.Now().Format("02/01/2006")
+	ano := strconv.Itoa(req.Ano)
+
+	if req.TipoPessoa == "funcionario" {
+		f, err := h.funcionarios.FindByID(ctx, req.PessoaID)
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, "", fmt.Errorf("funcionário #%d %w", req.PessoaID, errPessoaNaoEncontrada)
+		}
+		if err != nil {
+			return nil, "", err
+		}
+
+		executivaPasta, err := h.executivaDoSetor(ctx, f.SetorID, executivas)
+		if err != nil {
+			return nil, "", err
+		}
+
+		beneficiarios, err := h.beneficiarios.ListByFuncionario(ctx, f.ID)
+		if err != nil {
+			return nil, "", err
 		}
 
 		valores := map[string]string{
 			"nome":       f.Nome,
 			"cpf":        formatarCPF(f.CPF),
 			"data_atual": hoje,
+			"ano":        ano,
+			"lotacao":    formatarLotacao(executivaPasta, ptrOuVazio(f.SecretariaLotacao)),
 			"cargo":      ptrOuVazio(f.Cargo),
 			"funcao":     ptrOuVazio(f.Funcao),
 			"matricula":  ptrOuVazio(f.Matricula),
@@ -319,27 +521,31 @@ func (h *DocumentTemplateHandler) valoresParaGeracao(
 			valores[fmt.Sprintf("beneficiario%d_parentesco", n)] = parentesco
 			valores[fmt.Sprintf("beneficiario%d_nascimento", n)] = nascimento
 		}
-		return valores, f.Nome, true
+		return valores, f.Nome, nil
 	}
 
-	e, err := h.estagiarios.FindByID(r.Context(), req.PessoaID)
+	e, err := h.estagiarios.FindByID(ctx, req.PessoaID)
 	if errors.Is(err, repository.ErrNotFound) {
-		response.Error(w, http.StatusNotFound, "estagiário não encontrado")
-		return nil, "", false
+		return nil, "", fmt.Errorf("estagiário #%d %w", req.PessoaID, errPessoaNaoEncontrada)
 	}
 	if err != nil {
-		response.ServerError(w, r, err, "erro ao buscar estagiário")
-		return nil, "", false
+		return nil, "", err
+	}
+	executivaPasta, err := h.executivaDoSetor(ctx, e.SetorID, executivas)
+	if err != nil {
+		return nil, "", err
 	}
 	return map[string]string{
 		"nome":       e.Nome,
 		"cpf":        formatarCPF(e.CPF),
 		"data_atual": hoje,
+		"ano":        ano,
+		"lotacao":    formatarLotacao(executivaPasta, ptrOuVazio(e.SecretariaLotacao)),
 		"cargo":      ptrOuVazio(e.Cargo),
 		"matricula":  e.RA,
 		"curso":      ptrOuVazio(e.Curso),
 		"setor":      ptrOuVazio(e.SecretariaLotacao),
-	}, e.Nome, true
+	}, e.Nome, nil
 }
 
 func ptrOuVazio(s *string) string {
@@ -446,9 +652,10 @@ var caracterNaoPermitidoEmArquivo = regexp.MustCompile(`[^A-Za-z0-9_]`)
 // substituídas) é confuso pra qualquer funcionário com nome acentuado, a
 // norma e não a exceção em nomes brasileiros.
 func nomeArquivoGerado(nomeTemplate, nomePessoa string) string {
-	limpo := func(s string) string {
-		s = strings.ReplaceAll(strings.TrimSpace(frequencia.RemoverAcentos(s)), " ", "_")
-		return caracterNaoPermitidoEmArquivo.ReplaceAllString(s, "")
-	}
-	return fmt.Sprintf("%s_%s.docx", limpo(nomeTemplate), limpo(nomePessoa))
+	return fmt.Sprintf("%s_%s.docx", limparNomeArquivo(nomeTemplate), limparNomeArquivo(nomePessoa))
+}
+
+func limparNomeArquivo(s string) string {
+	s = strings.ReplaceAll(strings.TrimSpace(frequencia.RemoverAcentos(s)), " ", "_")
+	return caracterNaoPermitidoEmArquivo.ReplaceAllString(s, "")
 }

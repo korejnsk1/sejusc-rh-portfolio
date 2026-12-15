@@ -14,6 +14,7 @@ import { Frequencia } from "./pages/Frequencia"
 import { Funcionarios } from "./pages/Funcionarios"
 import { Estagiarios } from "./pages/Estagiarios"
 import { Calendario } from "./pages/Calendario"
+import { Documentos } from "./pages/Documentos"
 import { Historico } from "./pages/Historico"
 import { UsersManagement } from "./pages/admin/UsersManagement"
 import { PasswordResets } from "./pages/admin/PasswordResets"
@@ -42,6 +43,10 @@ function App() {
                     <Route path="/funcionarios" element={<Funcionarios />} />
                     <Route path="/estagiarios" element={<Estagiarios />} />
                     <Route path="/calendario" element={<Calendario />} />
+
+                    <Route element={<RequireRole roles={["admin", "rh"]} />}>
+                      <Route path="/documentos" element={<Documentos />} />
+                    </Route>
 
                     <Route element={<RequireRole roles={["admin"]} />}>
                       <Route path="/historico" element={<Historico />} />

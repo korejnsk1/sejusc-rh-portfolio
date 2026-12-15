@@ -207,7 +207,8 @@ func NewRouter(d Dependencies) http.Handler {
 			// livre — não persiste nada, só lê dado que um usuário
 			// autenticado qualquer já pode ler via GET
 			// /funcionarios/{id} ou /estagiarios/{id} (CPF incluso,
-			// mesmo nível de exposição).
+			// mesmo nível de exposição). Já o LOTE é só admin/rh, como o de
+			// frequência: é exportação em massa de dados pessoais.
 			r.Route("/document-templates", func(r chi.Router) {
 				r.Get("/", d.DocumentTemplate.List)
 				r.Get("/{id}/gerar", d.DocumentTemplate.Gerar)
@@ -215,6 +216,7 @@ func NewRouter(d Dependencies) http.Handler {
 					r.Use(appmiddleware.RequireRole(string(models.RoleAdmin), string(models.RoleRH)))
 					r.Post("/", d.DocumentTemplate.Upload)
 					r.Delete("/{id}", d.DocumentTemplate.Delete)
+					r.Post("/{id}/gerar-lote", d.DocumentTemplate.GerarLote)
 				})
 			})
 

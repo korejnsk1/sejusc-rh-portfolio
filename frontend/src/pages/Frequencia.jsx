@@ -11,7 +11,7 @@ import { funcionariosApi } from "../lib/funcionariosApi"
 import { estagiariosApi } from "../lib/estagiariosApi"
 import { setoresApi } from "../lib/setoresApi"
 import { frequenciaApi } from "../lib/frequenciaApi"
-import { saveBlob } from "../lib/api"
+import { listarTodosAtivos, saveBlob } from "../lib/api"
 import { FIELD_LABEL, FIELD_WRAP, FIELD_INPUT, PLACEHOLDER_TEXT } from "../styles/uiClasses"
 
 const GERAR_POR_OPTIONS = [
@@ -139,31 +139,12 @@ export function Frequencia() {
 
   useEffect(() => {
     // Esta tela precisa de TODOS os servidores ativos de uma vez (contagem
-    // por setor, "selecionar todos" cobrindo o conjunto inteiro). O
-    // backend limita cada página a 200 (paginationParams em
-    // funcionario_handler: pedir limit acima do teto cai pro padrão de
-    // 50, não pro teto), então buscamos página por página até completar
-    // o total — senão a lista some depois dos ~50 primeiros nomes.
-    async function carregarTodosAtivos(api) {
-      const PAGINA = 200
-      let offset = 0
-      let todos = []
-      for (;;) {
-        const data = await api.list({ status: "ativo", limit: PAGINA, offset })
-        const items = data?.items ?? []
-        todos = todos.concat(items)
-        const total = data?.total ?? todos.length
-        if (items.length === 0 || todos.length >= total) break
-        offset += PAGINA
-      }
-      return todos
-    }
-
-    carregarTodosAtivos(funcionariosApi)
+    // por setor, "selecionar todos" cobrindo o conjunto inteiro).
+    listarTodosAtivos(funcionariosApi)
       .then(setFuncionarios)
       .catch((error) => toast.error(error.message || "Não foi possível carregar os funcionários."))
       .finally(() => setLoadingFuncionarios(false))
-    carregarTodosAtivos(estagiariosApi)
+    listarTodosAtivos(estagiariosApi)
       .then(setEstagiarios)
       .catch((error) => toast.error(error.message || "Não foi possível carregar os estagiários."))
       .finally(() => setLoadingEstagiarios(false))

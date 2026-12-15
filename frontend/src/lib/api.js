@@ -195,16 +195,40 @@ export function toQuery(params) {
   return qs ? `?${qs}` : ""
 }
 
+// Busca TODOS os registros ativos de uma listagem paginada (`recurso` =
+// funcionariosApi ou estagiariosApi). O backend limita cada página a 200
+// (pedir acima do teto cai pro padrão de 50, não pro teto), então busca
+// página por página até completar o total.
+export async function listarTodosAtivos(recurso) {
+  const PAGINA = 200
+  let offset = 0
+  let todos = []
+  for (;;) {
+    const data = await recurso.list({ status: "ativo", limit: PAGINA, offset })
+    const items = data?.items ?? []
+    todos = todos.concat(items)
+    const total = data?.total ?? todos.length
+    if (items.length === 0 || todos.length >= total) break
+    offset += PAGINA
+  }
+  return todos
+}
+
 // Baixa um arquivo binário (PDF/ZIP da frequência) — essas rotas não
 // devolvem o envelope {data}/{error} no sucesso (respondem o arquivo cru
 // com Content-Type application/pdf|zip), só no erro (aí sim é JSON), por
 // isso não passam pelo request() genérico acima. Mesmo retry de 401 que
 // request(), pelo mesmo motivo (token pode expirar no meio de uma sessão
-// longa gerando/baixando frequência).
-export async function downloadFile(path, allowRetry = true) {
+// longa gerando/baixando frequência). `body` é opcional: se vier, vira um
+// POST com JSON (lote de documentos, cuja lista de ids não cabe na URL).
+export async function downloadFile(path, body, allowRetry = true) {
   const token = getAccessToken()
   const res = await fetch(`${BASE_URL}/api${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: {
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
   })
 
   if (res.status === 401 && allowRetry) {
@@ -215,7 +239,7 @@ export async function downloadFile(path, allowRetry = true) {
     }
     const refreshed = await refreshPromise
     if (refreshed) {
-      return downloadFile(path, false)
+      return downloadFile(path, body, false)
     }
     clearTokens()
     window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
@@ -223,8 +247,8 @@ export async function downloadFile(path, allowRetry = true) {
 
   if (!res.ok) {
     const isJson = res.headers.get("content-type")?.includes("application/json")
-    const body = isJson ? await res.json().catch(() => null) : null
-    throw new Error(body?.error || res.statusText || `Erro na requisição (${res.status})`)
+    const erro = isJson ? await res.json().catch(() => null) : null
+    throw new Error(erro?.error || res.statusText || `Erro na requisição (${res.status})`)
   }
 
   const blob = await res.blob()

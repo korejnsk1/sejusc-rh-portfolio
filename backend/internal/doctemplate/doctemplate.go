@@ -275,40 +275,26 @@ func reempacotar(zr *zip.Reader, caminhoAlterado string, novoConteudo string) ([
 	zw := zip.NewWriter(&buf)
 
 	for _, f := range zr.File {
+		if f.Name != caminhoAlterado {
+			// zip.Writer.Copy leva os bytes já comprimidos, sem
+			// descomprimir e comprimir de novo — num lote (um documento por
+			// servidor) isso é a maior parte do tempo de geração.
+			if err := zw.Copy(f); err != nil {
+				return nil, fmt.Errorf("doctemplate: copiando %s: %w", f.Name, err)
+			}
+			continue
+		}
 		// Cópia do FileHeader, não o original: zip.Writer.CreateHeader
-		// MUTA o *zip.FileHeader que recebe de propósito — normaliza
-		// CreatorVersion/flags de UTF-8 e, se Modified estiver
-		// preenchido (verdade pra qualquer entrada lida de um .docx
-		// real), ANEXA bytes novos em fh.Extra (timestamp estendido) —
-		// confirmado lendo o source de CreateHeader em archive/zip da
-		// stdlib. Passar &f.FileHeader direto corrompe os metadados que
-		// f.Open() usa mais abaixo pra validar o checksum do arquivo
-		// FONTE, derrubando com "zip: checksum error" ao copiar.
-		// Achado testando contra um .docx real de verdade — os fixtures
-		// sintéticos deste pacote (gerados via zip.Writer do próprio Go)
-		// não reproduzem isso de forma confiável, então a correção foi
-		// validada manualmente reempacotando o arquivo real que expôs o
-		// problema, não só pelos testes automatizados deste pacote.
+		// MUTA o header que recebe (flags, Extra), o que corromperia a
+		// entrada do zip FONTE.
 		hdr := f.FileHeader
 		w, err := zw.CreateHeader(&hdr)
 		if err != nil {
 			return nil, fmt.Errorf("doctemplate: recriando %s no zip de saída: %w", f.Name, err)
 		}
-		if f.Name == caminhoAlterado {
-			if _, err := w.Write([]byte(novoConteudo)); err != nil {
-				return nil, fmt.Errorf("doctemplate: escrevendo %s alterado: %w", f.Name, err)
-			}
-			continue
+		if _, err := w.Write([]byte(novoConteudo)); err != nil {
+			return nil, fmt.Errorf("doctemplate: escrevendo %s alterado: %w", f.Name, err)
 		}
-		rc, err := f.Open()
-		if err != nil {
-			return nil, fmt.Errorf("doctemplate: abrindo %s pra copiar: %w", f.Name, err)
-		}
-		if _, err := io.Copy(w, rc); err != nil {
-			rc.Close()
-			return nil, fmt.Errorf("doctemplate: copiando %s: %w", f.Name, err)
-		}
-		rc.Close()
 	}
 
 	if err := zw.Close(); err != nil {
