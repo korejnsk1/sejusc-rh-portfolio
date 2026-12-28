@@ -1,185 +1,104 @@
-# SEJUSC RH V4
+# SEJUSC RH
 
-Reescrita do SEJUSC RH em **Go + React**, rodando em containers Docker,
-reaproveitando o banco de dados do SEJUSC RH V3 — reorganizado e com
-criptografia de campo para dados sensíveis.
+Sistema de gestão de pessoas para órgãos públicos. Reúne o cadastro de servidores e estagiários, as folhas de frequência em PDF, os documentos gerados a partir de modelos do Word e o calendário de feriados. Tudo fica com trilha de auditoria, e os dados pessoais são criptografados campo a campo no banco.
 
+Foi criado para o setor de Recursos Humanos da **SEJUSC** (Secretaria de Justiça, Cidadania e Direitos Humanos do Amazonas). Substituiu um sistema anterior que guardava senhas e documentos em texto claro. Não depende de nada da secretaria: o nome do órgão, os setores, os modelos de documento e os feriados são cadastrados pela própria tela, então o sistema roda em qualquer órgão ou empresa.
+
+> Esta é a versão pública para portfólio. Os dados, os endereços de servidor e a identidade visual do governo foram retirados do código e do histórico. As capturas abaixo usam pessoas e números inventados, criados por [`scripts/demo-data.mjs`](scripts/demo-data.mjs).
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+## O que o sistema faz
+
+| Módulo | O que resolve |
+|---|---|
+| **Funcionários** | Ficha completa do servidor: documentos, dados bancários, lotação, vínculo (efetivo ou comissionado), horário, dependentes, férias e transferências entre setores. Filtros por situação (ativo, férias, afastado, desligado) e por lotação. |
+| **Estagiários** | Curso, bolsa, vigência do contrato e recesso. O painel avisa quais contratos vencem nos próximos 30 dias. |
+| **Frequência** | Gera a folha de ponto mensal em PDF de um servidor, de um setor inteiro ou dos estagiários, já com sábados, domingos e feriados marcados. Os lotes por setor saem num ZIP que fica disponível para download. |
+| **Documentos** | O RH sobe um modelo `.docx` com marcadores como `{{nome}}` e `{{cargo}}`, e o sistema preenche os dados da pessoa sem mexer na formatação, no timbrado ou nas imagens do arquivo. |
+| **Calendário** | Feriados nacionais calculados (inclusive os móveis, a partir da Páscoa), feriados estaduais e municipais cadastráveis e pontos facultativos. É a base dos dias úteis da frequência. |
+| **Administração** | Usuários e papéis, setores, modelos de documento, redefinição de senha e a auditoria de tudo o que foi lido ou alterado. |
+
+| | |
+|---|---|
+| ![Funcionários](docs/screenshots/funcionarios.png) | ![Estagiários](docs/screenshots/estagiarios.png) |
+| ![Frequência](docs/screenshots/frequencia.png) | ![Calendário](docs/screenshots/calendario.png) |
+| ![Documentos](docs/screenshots/documentos.png) | ![Auditoria](docs/screenshots/auditoria.png) |
+| ![Tema escuro](docs/screenshots/dashboard-escuro.png) | ![Celular](docs/screenshots/mobile.png) |
+
+Um exemplo de folha de frequência gerada, com o timbrado de exemplo, está em [`docs/exemplo-frequencia.pdf`](docs/exemplo-frequencia.pdf).
+
+## Segurança e LGPD
+
+O sistema guarda CPF, RG, PIS, endereço, contas bancárias e salário de todos os servidores. Por isso, a proteção desses dados é o centro do projeto:
+
+- **Criptografia por campo (AES-256-GCM).** Os campos sensíveis são cifrados antes de entrar no banco e só são decifrados na camada de repositório (`backend/internal/repository`). Um dump do banco, ou um backup vazado, não mostra nenhum documento.
+- **Busca por CPF sem revelar o CPF.** Como a cifra usa um nonce aleatório, o mesmo CPF gera um texto cifrado diferente a cada gravação. A busca e a regra de CPF único usam um *blind index*: um HMAC-SHA256 com chave própria, que não pode ser revertido.
+- **Senhas com bcrypt.** Contas importadas ou redefinidas pelo administrador são obrigadas a trocar a senha no primeiro acesso, e a pessoa precisa aceitar o termo de uso antes de entrar.
+- **Sessão com JWT de curta duração** e *refresh token*. O logout revoga no banco todas as sessões da conta.
+- **Bloqueio por conta depois de várias senhas erradas**, verificado antes do bcrypt para não gastar CPU com força bruta. Há também um limite de requisições por IP em toda a API.
+- **Três papéis (RBAC)**, verificados no servidor:
+
+  | Papel | Lê | Edita cadastros | Gerencia usuários |
+  |---|:-:|:-:|:-:|
+  | `admin` | ✓ | ✓ | ✓ |
+  | `rh` | ✓ | ✓ | |
+  | `secretaria` | ✓ | | |
+
+- **Auditoria estruturada**: quem fez, quando, de qual IP, em qual registro, e o que mudou em JSON.
+- **Segredos só no ambiente.** As chaves são geradas por `scripts/gen-secrets`, e o backend não sobe se elas faltarem ou tiverem o tamanho errado.
 
 ## Stack
 
-| Camada     | Tecnologia |
-|------------|------------|
-| Backend    | Go 1.23, [chi](https://github.com/go-chi/chi) (router), `database/sql` + [sqlx](https://github.com/jmoiron/sqlx), [golang-migrate](https://github.com/golang-migrate/migrate) |
-| Frontend   | React 19 + Vite (JSX), CSS por componente, React Router |
-| Banco      | MySQL 8.4 |
-| Auth       | JWT (access + refresh), senha com bcrypt |
-| Containers | Docker / Docker Compose |
-
-> **Responsabilidades:** o frontend (`frontend/`) é mantido pelo Ricardo
-> Costa. O backend, banco e infraestrutura Docker (`backend/`,
-> `docker-compose.yml`) são desta frente. `frontend/Dockerfile`,
-> `frontend/nginx.conf` e `frontend/.dockerignore` foram adicionados aqui
-> só para containerizar o app dele — sem tocar no código React.
->
-> **Conectando o frontend na API:** ver [API.md](API.md) — todas as rotas,
-> formato de request/response, papéis e regras de acesso, sem precisar ler
-> Go. O backend já está pronto pra conectar: CORS libera tanto
-> `localhost:8081` (build containerizado) quanto `localhost:5173`
-> (`npm run dev` do Vite rodando fora do container).
-
-## Estrutura
+| Camada | Tecnologia |
+|---|---|
+| Backend | Go 1.23, [chi](https://github.com/go-chi/chi), [sqlx](https://github.com/jmoiron/sqlx), [golang-migrate](https://github.com/golang-migrate/migrate) (as migrations vão embutidas no binário), [go-pdf/fpdf](https://github.com/go-pdf/fpdf) |
+| Frontend | React 19, Vite, React Router 7, Tailwind CSS 4, lucide-react |
+| Banco | MySQL 8.4 |
+| Infra | Docker Compose (banco, API e nginx servindo o build e fazendo o proxy de `/api`), GitHub Actions para os testes do backend |
 
 ```
-.
-├── backend/                 Go — API REST
-│   ├── cmd/api/main.go      ponto de entrada
-│   ├── internal/
-│   │   ├── config/          carrega e valida variáveis de ambiente/segredos
-│   │   ├── crypto/          criptografia de campo (AES-256-GCM) + blind index
-│   │   ├── database/        conexão MySQL + runner de migrations
-│   │   ├── bootstrap/       seed do admin inicial (idempotente)
-│   │   ├── models/          structs de domínio (texto claro) e *Row (banco)
-│   │   ├── repository/      único lugar que criptografa/decriptografa
-│   │   ├── middleware/      auth (JWT), logging estruturado
-│   │   └── server/          router (chi) e *http.Server
-│   ├── migrations/          schema versionado (embutido no binário)
-│   └── Dockerfile
-├── frontend/                 React (Ricardo) — SPA
-│   ├── src/lib/api.js        cliente HTTP; BASE_URL default = http://localhost:8081
-│   ├── Dockerfile             build multi-stage -> nginx (adicionado aqui)
-│   └── nginx.conf             serve o build e faz proxy de /api -> backend (adicionado aqui)
-├── docker-compose.yml
-├── .env.example
-└── scripts/gen-secrets.{ps1,sh}
+backend/
+  cmd/api/              ponto de entrada
+  internal/crypto/      AES-256-GCM e blind index
+  internal/repository/  único lugar que cifra e decifra
+  internal/handlers/    HTTP (auth, funcionários, estagiários, frequência...)
+  internal/frequencia/  PDF da folha, dias úteis, feriados
+  internal/doctemplate/ preenchimento de modelos .docx
+  internal/audit/       trilha de auditoria
+  migrations/           schema versionado
+frontend/src/           SPA em React
+scripts/                segredos, importação do sistema antigo, dados de demonstração
 ```
 
-## Por que o banco está "reorganizado e criptografado"
-
-Analisei o dump do V3 (`sejusc_rh_v3_backup_*.sql`, tabela `usuarios`) e
-encontrei um problema real: a coluna `senha` era `varchar(50)` — não cabe
-nem um hash bcrypt (60 caracteres), o que indica senha em texto claro.
-Além disso, CPF, RG, PIS, dados bancários, endereço, telefone e contatos de
-emergência estavam todos em texto claro em várias tabelas.
-
-O schema novo (`backend/migrations/000001_init_schema.up.sql`) corrige isso:
-
-- **Sem coluna de senha em texto claro.** `usuarios.password_hash` guarda
-  apenas hash bcrypt, gerado e comparado no backend
-  (`internal/handlers/auth_handler.go`).
-- **Campos sensíveis nunca em texto claro no banco.** CPF, RG, PIS, título
-  de eleitor, endereço, telefone, contato de emergência, nome dos pais,
-  dados bancários e salário são criptografados com **AES-256-GCM** antes do
-  `INSERT`/`UPDATE` e só decriptografados depois do `SELECT`, exclusivamente
-  dentro de `internal/repository/*` (ver `internal/crypto/crypto.go` para o
-  porquê dessa escolha vs. apenas criptografar o disco).
-- **Busca por CPF sem expor o valor.** Como o AES-GCM usa nonce aleatório
-  (mesmo CPF gera ciphertexts diferentes a cada vez), buscas e
-  `UNIQUE` por CPF usam uma coluna irmã `cpf_hash` — um HMAC-SHA256
-  determinístico ("blind index"), nunca reversível.
-- **Auditoria estruturada.** `historico_logs` (texto livre) virou
-  `audit_logs` (quem, quando, em qual entidade, de onde, com diff em JSON).
-- **Timestamps e soft delete** (`created_at`/`updated_at`/`deleted_at`) em
-  todas as tabelas principais — nada é apagado de verdade por engano.
-- **Nomenclatura consistente** (snake_case, nomes descritivos: `template` →
-  `document_templates`, `funcionario_ferias`/`funcionario_transferencias`
-  com FKs explícitas, etc.).
-
-⚠️ **Migração dos dados existentes do V3 ainda não está automatizada.** O
-dump do V3 tem dados em texto claro num schema diferente; importar exige um
-script one-off que leia o dump antigo, criptografe campo a campo com a
-mesma `FIELD_ENCRYPTION_KEY` deste ambiente, e insira no schema novo. Isso
-não foi gerado ainda porque depende de decisões (quais tabelas importar, o
-que fazer com `usuarios.senha` em texto claro — forçar reset de senha no
-primeiro acesso é o mais seguro).
-
-## Deploy
-
-Este sistema fica hospedado no mesmo servidor do **hub GTI**
-(`10.0.0.10`), então:
-
-- **Porta pública: 8081** (`FRONTEND_PORT` no `.env`). Escolhida para não
-  colidir com o que o hub GTI já usa nessa máquina.
-- O backend nunca é exposto além de `127.0.0.1` no host — só o nginx do
-  frontend fala com ele, via rede interna do `docker-compose`. Se `8001`
-  (`BACKEND_PORT`) colidir com outro serviço local do host, troque só essa
-  variável, sem tocar em código.
-- Antes do primeiro `docker compose up` em produção, confirme com quem
-  administra o hub GTI que `8081`/`8001` estão livres nesse host
-  (`ss -tlnp` ou `docker ps` no servidor).
-- `CORS_ALLOWED_ORIGIN` em produção deve apontar para
-  `http://10.0.0.10:8081` (ou o domínio, se houver um na frente).
-
-## Papéis de usuário (RBAC)
-
-Três papéis, aplicados em `usuarios.role` e checados em
-`internal/middleware.RequireRole` nas rotas do backend:
-
-| Papel        | Vê tudo | Edita (funcionários, estagiários, documentos...) | Gerencia usuários |
-|--------------|:-------:|:-------------------------------------------------:|:------------------:|
-| `admin`      | ✅ | ✅ | ✅ (único papel que pode) |
-| `rh`         | ✅ | ✅ | ❌ |
-| `secretaria` | ✅ | ❌ (somente leitura) | ❌ |
-
-- O admin inicial (semeado via `SEED_ADMIN_*`) sempre nasce com
-  `role=admin`. Os demais usuários (rh/secretaria) são cadastrados por ele
-  depois — a rota de gestão de usuários (`POST /api/usuarios`, só
-  `admin`) ainda não foi implementada neste scaffold, é o próximo passo
-  natural para vocês criarem as contas da Secretária e do RH.
-- Todo endpoint de escrita novo (`POST`/`PUT`/`DELETE`) deve seguir o
-  padrão já usado em `/funcionarios` em
-  [internal/server/router.go](backend/internal/server/router.go): rota de
-  leitura fora do `RequireRole` (qualquer papel autenticado), rota de
-  escrita dentro de `middleware.RequireRole("admin", "rh")`.
+A referência de todas as rotas da API está em [API.md](API.md).
 
 ## Como rodar
 
-1. **Gere os segredos** (nunca reutilize os do `.env.example`):
+Você só precisa do Docker.
 
-   ```powershell
-   powershell -File scripts/gen-secrets.ps1
-   ```
+```bash
+cp .env.example .env
+sh scripts/gen-secrets.sh          # no Windows: powershell -File scripts/gen-secrets.ps1
+# cole as chaves geradas no .env e defina SEED_ADMIN_CPF / SEED_ADMIN_PASSWORD
+docker compose up --build
+```
 
-   Cole o resultado no seu `.env` (copiado de `.env.example`; o `.env` real
-   nunca vai pro git — veja `.gitignore`).
+- Sistema: http://localhost:8081. A API fica atrás do nginx, em `/api`.
+- Entre com o CPF e a senha do `SEED_ADMIN_*`. No primeiro acesso, o sistema pede a troca de senha e o aceite do termo.
+- Dados de demonstração (com Node 18 ou mais recente): `node scripts/demo-data.mjs http://localhost:8081 <CPF do admin> <senha>`. O script cria 8 setores, 36 servidores e 14 estagiários fictícios pela API, então passa pela mesma criptografia que um cadastro de verdade.
+- Testes do backend: `bash scripts/test.sh`, que sobe um MySQL descartável num contêiner.
 
-2. **Suba os containers:**
+### Para usar em outro órgão
 
-   ```bash
-   docker compose up --build
-   ```
+O nome do órgão, os setores, os modelos de documento e o termo de uso ficam na própria interface ou no `.env`. Só dois pontos ainda refletem a origem do sistema:
 
-   Isso sobe o MySQL, aplica as migrations automaticamente no boot do
-   backend, semeia o usuário admin inicial (a partir de `SEED_ADMIN_*` no
-   `.env`) e sobe o frontend.
+- `backend/internal/frequencia/assets/timbrado_vertical.jpg` é o fundo da folha de frequência. Aqui vai um timbrado de exemplo; troque pela arte do seu órgão.
+- Os feriados estaduais calculados são os do Amazonas (`feriados_nacionais.go`), e o calendário cadastra novos feriados com a UF AM. Os de outra UF podem ser cadastrados na tela de Calendário, ou a lista do arquivo pode ser trocada.
 
-3. **Acesse:**
-   - Frontend: http://localhost:8081
-   - API: http://localhost:8001/api/health (só acessível de `localhost`)
-   - Login inicial: CPF em `SEED_ADMIN_CPF`, senha em `SEED_ADMIN_PASSWORD`
-     no `.env` — o sistema autentica por **CPF**, não por matrícula (a
-     matrícula continua existindo como identificador interno, mas ninguém
-     digita ela pra entrar; ver `frontend/src/pages/Login.jsx` e
-     `AuthHandler.Login`).
+## Autoria
 
-## Notas de implementação
+Desenvolvido na Gerência de Tecnologia da Informação (GTI) da SEJUSC.
 
-- **Go local não detectado na máquina que gerou este scaffold** —
-  `backend/go.mod` foi escrito à mão (sem `go.sum`); o `Dockerfile` roda
-  `go mod tidy` dentro do build para resolver e fixar as versões. Se
-  alguém tiver o Go instalado localmente, rode `cd backend && go mod tidy`
-  uma vez e commite o `go.sum` gerado, para builds reprodutíveis sem
-  depender de rede a cada `docker build`.
-- **Escopo do backend:** exemplos completos e funcionais para `usuarios`
-  (auth) e `funcionarios` (CRUD básico com todos os campos sensíveis
-  criptografados) — o padrão a seguir para as demais entidades
-  (`estagiarios`, `beneficiarios`, `documentos` etc., já com schema pronto
-  nas migrations).
-- **CORS** está restrito a `CORS_ALLOWED_ORIGIN` (por padrão,
-  `http://localhost:8081`) — ajuste no `.env` se o frontend rodar em outra
-  origem.
-- **Frontend em dev** (`npm run dev`, porta 5173): `src/lib/api.js` usa
-  `http://localhost:8081` como padrão quando `VITE_API_URL` não está
-  definida — ou seja, mesmo rodando o Vite fora do Docker, as chamadas de
-  API batem no nginx do container (`docker compose up` precisa estar de
-  pé). Para apontar direto pro backend Go em dev, defina
-  `VITE_API_URL=http://localhost:8001` num `.env` dentro de `frontend/`.
+- **Guilherme Oliveira** ([@korejnsk1](https://github.com/korejnsk1)): backend em Go, modelagem e criptografia do banco, geração de PDF e de documentos, importação do sistema anterior, Docker e CI.
+- **Ricardo Costa** ([@astreuw](https://github.com/astreuw)), desenvolvedor e analista de cibersegurança: frontend em React (telas, navegação, temas claro e escuro, versão para celular).
