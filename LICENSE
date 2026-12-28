@@ -1,0 +1,37 @@
+SEJUSC RH — Licença de uso para avaliação
+Copyright (c) 2026 Guilherme Oliveira e demais autores indicados no README.
+Todos os direitos reservados.
+
+Este repositório é publicado apenas como portfólio. Ser público não torna o
+código livre: nenhuma licença de código aberto é concedida.
+
+1. O QUE É PERMITIDO
+   a) Ler e estudar o código-fonte e a documentação.
+   b) Executar o sistema em ambiente local ou de testes, com dados fictícios,
+      exclusivamente para avaliar o trabalho dos autores (por exemplo, num
+      processo seletivo).
+   c) Fazer fork no GitHub, nos limites dos Termos de Serviço do GitHub, sem
+      outro uso além dos itens acima.
+
+2. O QUE NÃO É PERMITIDO sem autorização prévia e por escrito dos autores
+   a) Instalar ou usar o sistema, no todo ou em parte, em produção ou para
+      atender usuários reais, em qualquer empresa, órgão público ou
+      organização, com ou sem fins lucrativos.
+   b) Copiar, modificar, adaptar ou incorporar o código, ou partes dele, em
+      outro software.
+   c) Distribuir, vender, sublicenciar, hospedar ou oferecer o sistema como
+      serviço a terceiros.
+   d) Remover ou alterar este aviso ou os créditos de autoria.
+
+3. AUTORIZAÇÃO E LICENCIAMENTO
+   Para usar o sistema na sua organização, peça autorização pelo perfil
+   https://github.com/korejnsk1.
+
+4. SEM GARANTIA
+   O software é fornecido "no estado em que se encontra", sem garantia de
+   qualquer tipo. Os autores não respondem por danos decorrentes do seu uso.
+
+5. LEI APLICÁVEL
+   Aplicam-se a Lei nº 9.609/1998 (Lei do Software) e a Lei nº 9.610/1998
+   (Direitos Autorais). O uso fora destes termos constitui violação de
+   direitos autorais.

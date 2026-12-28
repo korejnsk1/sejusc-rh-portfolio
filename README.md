@@ -2,9 +2,11 @@
 
 Sistema de gestão de pessoas para órgãos públicos. Reúne o cadastro de servidores e estagiários, as folhas de frequência em PDF, os documentos gerados a partir de modelos do Word e o calendário de feriados. Tudo fica com trilha de auditoria, e os dados pessoais são criptografados campo a campo no banco.
 
-Foi criado para o setor de Recursos Humanos da **SEJUSC** (Secretaria de Justiça, Cidadania e Direitos Humanos do Amazonas). Substituiu um sistema anterior que guardava senhas e documentos em texto claro. Não depende de nada da secretaria: o nome do órgão, os setores, os modelos de documento e os feriados são cadastrados pela própria tela, então o sistema roda em qualquer órgão ou empresa.
+Foi criado para o setor de Recursos Humanos da **SEJUSC** (Secretaria de Estado de Justiça, Direitos Humanos e Cidadania do Amazonas). Substituiu um sistema anterior que guardava senhas e documentos em texto claro. Não depende de nada da secretaria: o nome do órgão, os setores, os modelos de documento e os feriados são cadastrados pela própria tela, então o sistema roda em qualquer órgão ou empresa.
 
 > Esta é a versão pública para portfólio. Os dados, os endereços de servidor e a identidade visual do governo foram retirados do código e do histórico. As capturas abaixo usam pessoas e números inventados, criados por [`scripts/demo-data.mjs`](scripts/demo-data.mjs).
+
+> **Licença:** o código está aberto para leitura e avaliação, não para uso. Instalar ou usar este sistema numa empresa ou órgão, copiar partes do código ou redistribuí-lo exige autorização por escrito. Veja [LICENSE](LICENSE).
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -102,3 +104,7 @@ Desenvolvido na Gerência de Tecnologia da Informação (GTI) da SEJUSC.
 
 - **Guilherme Oliveira** ([@korejnsk1](https://github.com/korejnsk1)): backend em Go, modelagem e criptografia do banco, geração de PDF e de documentos, importação do sistema anterior, Docker e CI.
 - **Ricardo Costa** ([@astreuw](https://github.com/astreuw)), desenvolvedor e analista de cibersegurança: frontend em React (telas, navegação, temas claro e escuro, versão para celular).
+
+## Licença
+
+Todos os direitos reservados. Você pode ler o código e rodá-lo localmente com dados fictícios para avaliar o trabalho. Usar em produção, copiar ou redistribuir exige autorização por escrito: peça pelo perfil [@korejnsk1](https://github.com/korejnsk1). Termos completos em [LICENSE](LICENSE).
