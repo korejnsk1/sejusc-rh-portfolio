@@ -23,12 +23,12 @@ type Beneficiario struct {
 // PeriodoAquisicao/PeriodoUtilizacao continuam sendo texto livre, pro
 // registro histórico do RH (só fazem sentido pra férias).
 type FuncionarioFerias struct {
-	ID                int64     `json:"id" db:"id"`
-	FuncionarioID     int64     `json:"funcionario_id" db:"funcionario_id"`
-	PeriodoAquisicao  *string   `json:"periodo_aquisicao,omitempty" db:"periodo_aquisicao"`
-	PeriodoUtilizacao *string   `json:"periodo_utilizacao,omitempty" db:"periodo_utilizacao"`
-	DataInicio        *Date     `json:"data_inicio,omitempty" db:"data_inicio"`
-	DataFim           *Date     `json:"data_fim,omitempty" db:"data_fim"`
+	ID                int64   `json:"id" db:"id"`
+	FuncionarioID     int64   `json:"funcionario_id" db:"funcionario_id"`
+	PeriodoAquisicao  *string `json:"periodo_aquisicao,omitempty" db:"periodo_aquisicao"`
+	PeriodoUtilizacao *string `json:"periodo_utilizacao,omitempty" db:"periodo_utilizacao"`
+	DataInicio        *Date   `json:"data_inicio,omitempty" db:"data_inicio"`
+	DataFim           *Date   `json:"data_fim,omitempty" db:"data_fim"`
 	// Tipo: "ferias" ou "licenca_maternidade" (ver migrations/000010).
 	Tipo      string    `json:"tipo" db:"tipo"`
 	CreatedAt time.Time `json:"created_at" db:"created_at"`
